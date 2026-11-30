@@ -44,6 +44,11 @@ router.post('/', optionalAuth, async (req, res) => {
       }
       const product = await Product.findOne({ _id: productId, isPublished: true, status: 'published' });
       if (!product) return res.status(400).json({ message: 'A product in your cart is unavailable' });
+      if (product.shopId) {
+        const SellerShop = require('../models/SellerShop');
+        const shop = await SellerShop.findOne({ _id: product.shopId, status: 'approved' });
+        if (!shop || product.marketplaceReviewStatus !== 'approved') return res.status(400).json({ message: 'This seller product is not available for purchase' });
+      }
       const size = String(item.size || 'N/A');
       const color = String(item.color || 'N/A');
       let variant = null;
