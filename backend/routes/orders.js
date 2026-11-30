@@ -128,14 +128,32 @@ router.post('/', optionalAuth, async (req, res) => {
       inventoryReservations.push(request);
     }
     const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');
-    const sellerOrders = Array.from(formattedItems.reduce((groups, item, index) => {
+    const sellerOrderMap = formattedItems.reduce((groups, item, index) => {
       if (item.shopId) {
         const key = String(item.shopId);
         if (!groups.has(key)) groups.set(key, { shopId: item.shopId, sellerId: item.sellerId, itemIndexes: [], status: 'pending', updatedAt: new Date() });
         groups.get(key).itemIndexes.push(index);
       }
       return groups;
-    }, new Map()).values());
+    }, new Map());
+    const MarketplaceSettings = require('../models/MarketplaceSettings');
+    const marketplaceSettings = await MarketplaceSettings.findOne({ key: 'default' }).lean();
+    const commissionRate = Math.max(0, Math.min(50, Number(marketplaceSettings?.commissionPercent ?? 10)));
+    const sellerOrders = Array.from(sellerOrderMap.values());
+    for (const group of sellerOrders) {
+      const groupGross = group.itemIndexes.reduce((sum, index) => sum + formattedItems[index].price * formattedItems[index].quantity, 0);
+      const sellerDiscountTotal = promotion?.type === 'free_shipping' ? 0 : discount;
+      const allocatedDiscount = subtotal > 0 ? Math.round(sellerDiscountTotal * groupGross / subtotal) : 0;
+      const sellerSubtotal = Math.max(0, groupGross - allocatedDiscount);
+      const commissionRwf = Math.round(sellerSubtotal * commissionRate / 100);
+      group.grossRwf = groupGross;
+      group.discountRwf = allocatedDiscount;
+      group.subtotalRwf = sellerSubtotal;
+      group.commissionPercent = commissionRate;
+      group.commissionRwf = commissionRwf;
+      group.sellerNetRwf = Math.max(0, sellerSubtotal - commissionRwf);
+      group.payoutStatus = 'pending';
+    }
     const order = new Order({
       orderNumber: `MC-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
       userId: req.user ? req.user.id : undefined,
