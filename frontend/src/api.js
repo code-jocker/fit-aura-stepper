@@ -133,6 +133,7 @@ export const sellerService = {
   updateShop: (data) => api.put('/sellers/me', data),
   dashboard: () => api.get('/sellers/dashboard'),
   products: () => api.get('/sellers/products'),
+  uploadImages: (files) => { const data = new FormData(); files.forEach(file => data.append('images', file)); return api.post('/sellers/upload', data, { headers: { 'Content-Type': 'multipart/form-data' } }); },
   createProduct: (data) => api.post('/sellers/products', data),
   updateProduct: (id, data) => api.put(`/sellers/products/${id}`, data),
   deleteProduct: (id) => api.delete(`/sellers/products/${id}`),
