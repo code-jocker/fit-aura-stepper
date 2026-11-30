@@ -6,8 +6,21 @@ const { validateOrderUpdate } = require('../middleware/validation');
 const Order = require('../models/Order');
 const User = require('../models/User');
 
+async function releaseInventory(reservations) {
+  const Product = require('../models/Product');
+  for (const item of [...reservations].reverse()) {
+    if (item.hasVariants) {
+      await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } }).catch(() => {});
+    } else {
+      await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } }).catch(() => {});
+    }
+  }
+}
+
+
     // Create order
 router.post('/', optionalAuth, async (req, res) => {
+  const inventoryReservations = [];
   try {
     const { items, deliveryAddress, phone, paymentMethod, notes, customerName, email, location, couponCode } = req.body || {};
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
@@ -21,6 +34,7 @@ router.post('/', optionalAuth, async (req, res) => {
     }
     const Product = require('../models/Product');
     const formattedItems = [];
+    const inventoryRequests = [];
     let subtotal = 0;
     for (const item of items) {
       const productId = String(item.productId || '');
@@ -43,6 +57,7 @@ router.post('/', optionalAuth, async (req, res) => {
       const price = Number(variant && variant.price > 0 ? variant.price : (product.salePrice > 0 && product.salePrice < product.price ? product.salePrice : product.price));
       if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Invalid catalog price' });
       subtotal += price * quantity;
+      inventoryRequests.push({ productId: product._id, quantity, size, color, hasVariants: Boolean(product.variants && product.variants.length) });
       formattedItems.push({
         productId: product._id,
         sellerId: product.sellerId || undefined,
@@ -95,6 +110,23 @@ router.post('/', optionalAuth, async (req, res) => {
       }
     }
     const total = Math.max(0, subtotal + deliveryFee - discount);
+    for (const request of inventoryRequests) {
+      let result;
+      if (request.hasVariants) {
+        result = await Product.updateOne({
+          _id: request.productId,
+          variants: { $elemMatch: { size: request.size, color: request.color, stock: { $gte: request.quantity } } }
+        }, { $inc: { 'variants.$.stock': -request.quantity } });
+      } else {
+        result = await Product.updateOne({ _id: request.productId, stock: { $gte: request.quantity } }, { $inc: { stock: -request.quantity } });
+      }
+      if (!result || result.modifiedCount !== 1) {
+        await releaseInventory(inventoryReservations);
+        inventoryReservations.length = 0;
+        return res.status(409).json({ message: 'Stock changed while checking out. Refresh your cart and try again.' });
+      }
+      inventoryReservations.push(request);
+    }
     const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');
     const sellerOrders = Array.from(formattedItems.reduce((groups, item, index) => {
       if (item.shopId) {
@@ -134,6 +166,8 @@ router.post('/', optionalAuth, async (req, res) => {
       const counted = await Promotion.findOneAndUpdate(usageFilter, { $inc: { usageCount: 1 } }, { new: true });
       if (!counted) {
         await Order.deleteOne({ _id: order._id });
+        await releaseInventory(inventoryReservations);
+        inventoryReservations.length = 0;
         return res.status(409).json({ message: 'Coupon usage limit was reached. Please remove the coupon and try again.' });
       }
     }
@@ -148,6 +182,7 @@ router.post('/', optionalAuth, async (req, res) => {
     if (guestTrackingToken) responseOrder.trackingToken = guestTrackingToken;
     return res.status(201).json(responseOrder);
   } catch (error) {
+    await releaseInventory(inventoryReservations);
     console.error('Order creation failed:', error.message);
     return res.status(500).json({ message: 'Could not create order. Please try again.' });
   }
