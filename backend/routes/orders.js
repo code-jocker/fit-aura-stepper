@@ -1,4 +1,4 @@
-const express = require('express');
+const express = require('express');\nconst crypto = require('crypto');
 const router = express.Router();
 const { auth, optionalAuth, adminAuth } = require('../middleware/auth');
 const { validateOrderUpdate } = require('../middleware/validation');
@@ -58,8 +58,8 @@ router.post('/', optionalAuth, async (req, res) => {
     // is validated here, never accept a discount amount supplied by the browser.
     const discount = 0;
     const total = subtotal + deliveryFee;
-    const order = new Order({
-      userId: req.user ? req.user.id : undefined,
+    const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');\n    const order = new Order({
+      userId: req.user ? req.user.id : undefined,\n      trackingTokenHash: guestTrackingToken ? crypto.createHash('sha256').update(guestTrackingToken).digest('hex') : undefined,
       customerName: String(customerName).trim(),
       email: String(email).trim().toLowerCase(),
       items: formattedItems,
@@ -84,7 +84,7 @@ router.post('/', optionalAuth, async (req, res) => {
         console.error('Could not clear customer cart after order creation:', err.message);
       });
     }
-    return res.status(201).json(order);
+    const responseOrder = order.toObject();\n    if (guestTrackingToken) responseOrder.trackingToken = guestTrackingToken;\n    return res.status(201).json(responseOrder);
   } catch (error) {
     console.error('Order creation failed:', error.message);
     return res.status(500).json({ message: 'Could not create order. Please try again.' });
@@ -129,18 +129,23 @@ router.get('/assigned', auth, async (req, res) => {
 // Get single order
 router.get('/:orderId', optionalAuth, async (req, res) => {
   try {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
+    const order = await Order.findById(req.params.orderId).select('+trackingTokenHash');
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (req.user && req.user.role === 'admin') return res.json(order);
+    if (order.userId) {
+      if (!req.user || order.userId.toString() !== req.user.id) {
+        return res.status(401).json({ message: 'Not authorized' });
+      }
+    } else {
+      const suppliedToken = String(req.query.trackingToken || req.headers['x-order-tracking-token'] || '');
+      const suppliedHash = crypto.createHash('sha256').update(suppliedToken).digest('hex');
+      if (!order.trackingTokenHash || !suppliedToken || suppliedHash !== order.trackingTokenHash) {
+        return res.status(401).json({ message: 'A valid private tracking token is required for guest orders' });
+      }
     }
-    
-    // If order has a userId, only that user can see it
-    if (order.userId && (!req.user || order.userId.toString() !== req.user.id)) {
-      return res.status(401).json({ message: 'Not authorized' });
-    }
-    
-    // If it's a guest order, anyone with the link can see it (or we could add a phone number check)
-    res.json(order);
+    const safeOrder = order.toObject();
+    delete safeOrder.trackingTokenHash;
+    res.json(safeOrder);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
