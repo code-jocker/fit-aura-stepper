@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const sellerSubscriptionSchema = new mongoose.Schema({
   shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerShop', required: true, index: true },
   plan: { type: String, enum: ['starter', 'growth'], default: 'starter' },
-  status: { type: String, enum: ['trialing', 'active', 'past_due', 'expired', 'cancelled'], default: 'trialing', index: true },
+  status: { type: String, enum: ['trialing', 'active', 'payment_pending', 'past_due', 'expired', 'cancelled'], default: 'trialing', index: true },
   trialStart: { type: Date, required: true },
   trialEnd: { type: Date, required: true },
   currentPeriodStart: Date,
