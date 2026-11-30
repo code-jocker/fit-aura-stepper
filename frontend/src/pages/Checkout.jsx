@@ -143,6 +143,7 @@ export default function Checkout() {
         deliveryAddress: `${formData.address}, ${formData.city}`,
         location,
         paymentMethod: formData.paymentMethod,
+        couponCode: appliedCoupon?.code,
         notes: formData.notes
       };
       const orderResponse = await orderService.create(orderData);
