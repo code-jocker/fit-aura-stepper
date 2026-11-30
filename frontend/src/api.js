@@ -95,8 +95,8 @@ export const orderService = {
     api.post('/orders', orderData),
   getAll: () => 
     api.get('/orders'),
-  getById: (id) => 
-    api.get(`/orders/${id}`),
+  getById: (id, params) => 
+    api.get(`/orders/${id}`, { params }),
 };
 
 export const paymentService = {
