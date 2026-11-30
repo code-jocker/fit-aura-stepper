@@ -245,8 +245,9 @@ router.put('/admin/settings', adminAuth, async (req, res) => {
     const provider = ['MTN MoMo','Airtel Money','Both'].includes(req.body.sellerSubscriptionProvider) ? req.body.sellerSubscriptionProvider : 'Both';
     const merchant = String(req.body.sellerSubscriptionMerchant || '').trim().slice(0, 100);
     const instructions = String(req.body.sellerSubscriptionInstructions || '').trim().slice(0, 1000);
+    const commissionPercent = Math.max(0, Math.min(50, Number(req.body.commissionPercent ?? 10) || 0));
     const settings = await MarketplaceSettings.findOneAndUpdate({ key: 'default' }, {
-      key: 'default', sellerSubscriptionProvider: provider, sellerSubscriptionMerchant: merchant,
+      key: 'default', sellerSubscriptionProvider: provider, sellerSubscriptionMerchant: merchant, commissionPercent,
       sellerSubscriptionInstructions: instructions || 'Contact marketplace support for subscription payment details.', updatedAt: new Date()
     }, { new: true, upsert: true, runValidators: true });
     res.json({ message: 'Marketplace subscription payment settings saved', settings });
