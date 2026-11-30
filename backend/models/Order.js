@@ -58,7 +58,7 @@ const orderSchema = new mongoose.Schema({
   },
   paymentStatus: {
     type: String,
-    enum: ['pending', 'completed', 'failed'],
+    enum: ['pending', 'reported', 'completed', 'failed'],
     default: 'pending'
   },
   deliveryAddress: {
@@ -79,7 +79,7 @@ const orderSchema = new mongoose.Schema({
   notes: String,
   adminNote: String,
   deliveryNote: String,
-  transactionId: String,
+  transactionId: String,\n  paymentProofNote: { type: String, maxlength: 1000 },\n  paymentReportedAt: Date,\n  paymentVerifiedAt: Date,
   createdAt: {
     type: Date,
     default: Date.now
