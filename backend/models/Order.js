@@ -79,7 +79,7 @@ const orderSchema = new mongoose.Schema({
   notes: String,
   adminNote: String,
   deliveryNote: String,
-  transactionId: String,\n  paymentProofNote: { type: String, maxlength: 1000 },\n  paymentReportedAt: Date,\n  paymentVerifiedAt: Date,
+  transactionId: String,\n  trackingTokenHash: { type: String, select: false },\n  paymentProofNote: { type: String, maxlength: 1000 },\n  paymentReportedAt: Date,\n  paymentVerifiedAt: Date,
   createdAt: {
     type: Date,
     default: Date.now
