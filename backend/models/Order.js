@@ -15,6 +15,8 @@ const orderSchema = new mongoose.Schema({
     required: true
   },
   items: [{
+    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerShop' },
     productId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Product'
@@ -26,6 +28,14 @@ const orderSchema = new mongoose.Schema({
     price: Number,
     size: String,
     color: String
+  }],
+  sellerOrders: [{
+    shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerShop' },
+    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    itemIndexes: [Number],
+    status: { type: String, enum: ['pending','confirmed','shipped','delivered','cancelled'], default: 'pending' },
+    trackingNumber: String,
+    updatedAt: Date
   }],
   subtotal: {
     type: Number,
