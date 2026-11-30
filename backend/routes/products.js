@@ -172,7 +172,8 @@ router.get('/', (req, res, next) => {
     
     const products = await Product.find(filter)
       .limit(limitValue)
-      .sort(sort);
+      .sort(sort)
+      .populate('shopId', 'name slug');
     
     res.json(products);
   } catch (error) {
@@ -205,7 +206,7 @@ router.get('/', (req, res, next) => {
 // Get single product
 router.get('/:id', async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id).populate('shopId', 'name slug');
     if (!product) return res.status(404).json({ message: 'Product not found' });
     if (product.shopId) {
       const SellerShop = require('../models/SellerShop');
