@@ -123,10 +123,16 @@ router.delete('/products/:id', auth, requireSeller, async (req, res) => {
 });
 
 router.get('/orders', auth, requireSeller, async (req, res) => {
-  const orders = await Order.find({ 'items.shopId': req.sellerShop._id }).sort('-createdAt').limit(200).select('-trackingTokenHash');
+  const orders = await Order.find({ 'sellerOrders.shopId': req.sellerShop._id }).sort('-createdAt').limit(200)
+    .select('customerName phone deliveryAddress paymentMethod paymentStatus status createdAt updatedAt sellerOrders items');
   res.json(orders.map(order => {
     const doc = order.toObject();
     doc.items = doc.items.filter(item => String(item.shopId) === String(req.sellerShop._id));
+    doc.sellerOrders = doc.sellerOrders.filter(group => String(group.shopId) === String(req.sellerShop._id));
+    delete doc.email;
+    delete doc.notes;
+    delete doc.location;
+    delete doc.trackingTokenHash;
     return doc;
   }));
 });
@@ -134,13 +140,18 @@ router.get('/orders', auth, requireSeller, async (req, res) => {
 router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   const allowed = ['confirmed', 'shipped', 'delivered', 'cancelled'];
   if (!allowed.includes(req.body.status)) return res.status(400).json({ message: 'Invalid fulfillment status' });
-  const order = await Order.findOne({ _id: req.params.orderId, 'items.shopId': req.sellerShop._id });
+  const order = await Order.findOne({ _id: req.params.orderId, 'sellerOrders.shopId': req.sellerShop._id });
   if (!order) return res.status(404).json({ message: 'Order not found for your shop' });
-  if (order.status === 'delivered' || order.status === 'cancelled') return res.status(409).json({ message: 'This order is already closed' });
-  order.status = req.body.status;
+  const fulfillment = order.sellerOrders.find(group => String(group.shopId) === String(req.sellerShop._id));
+  if (!fulfillment) return res.status(404).json({ message: 'Shop fulfillment not found' });
+  if (['delivered', 'cancelled'].includes(fulfillment.status)) return res.status(409).json({ message: 'This shop fulfillment is already closed' });
+  const transitions = { pending: ['confirmed','cancelled'], confirmed: ['shipped','cancelled'], shipped: ['delivered'] };
+  if (!(transitions[fulfillment.status] || []).includes(req.body.status)) return res.status(409).json({ message: 'Invalid fulfillment status transition' });
+  fulfillment.status = req.body.status;
+  fulfillment.updatedAt = new Date();
   order.updatedAt = new Date();
   await order.save();
-  res.json({ message: 'Order status updated', order });
+  res.json({ message: 'Shop fulfillment updated', fulfillment });
 });
 
 router.post('/subscription/report-payment', auth, async (req, res) => {
@@ -154,6 +165,41 @@ router.post('/subscription/report-payment', auth, async (req, res) => {
     const subscription = await SellerSubscription.create({ shopId: shop._id, plan: plan.id, status: 'past_due', trialStart: new Date(), trialEnd: new Date(), amountRwf: plan.monthlyRwf, paymentReference: reference, paymentReportedAt: new Date() });
     res.status(201).json({ message: 'Payment reference submitted for admin verification. Your subscription is not active until verified.', subscription });
   } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.post('/products/:id/submit-review', auth, requireSeller, async (req, res) => {
+  const product = await Product.findOne({ _id: req.params.id, shopId: req.sellerShop._id });
+  if (!product) return res.status(404).json({ message: 'Product not found in your shop' });
+  if (!product.name || !product.description || !product.images?.length || !(product.price > 0)) return res.status(400).json({ message: 'Complete product details before submitting for review' });
+  product.marketplaceReviewStatus = 'pending';
+  product.isPublished = false;
+  product.status = 'draft';
+  await product.save();
+  res.json({ message: 'Product submitted for marketplace review', product });
+});
+
+router.get('/admin/products/review', adminAuth, async (req, res) => {
+  const products = await Product.find({ shopId: { $ne: null }, marketplaceReviewStatus: 'pending' }).populate('shopId', 'name slug').sort('createdAt').limit(200);
+  res.json(products);
+});
+
+router.put('/admin/products/:productId/approve', adminAuth, async (req, res) => {
+  const product = await Product.findById(req.params.productId);
+  if (!product || !product.shopId) return res.status(404).json({ message: 'Marketplace product not found' });
+  const shop = await SellerShop.findOne({ _id: product.shopId, status: 'approved' });
+  if (!shop) return res.status(409).json({ message: 'Seller shop must be approved first' });
+  product.marketplaceReviewStatus = 'approved';
+  product.isPublished = true;
+  product.status = 'published';
+  product.publishDate = new Date();
+  await product.save();
+  res.json({ message: 'Product approved and published', product });
+});
+
+router.put('/admin/products/:productId/reject', adminAuth, async (req, res) => {
+  const product = await Product.findOneAndUpdate({ _id: req.params.productId, shopId: { $ne: null } }, { marketplaceReviewStatus: 'rejected', isPublished: false, status: 'draft' }, { new: true });
+  if (!product) return res.status(404).json({ message: 'Marketplace product not found' });
+  res.json({ message: 'Product rejected', product });
 });
 
 router.get('/admin/applications', adminAuth, async (req, res) => {
