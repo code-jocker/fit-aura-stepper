@@ -156,6 +156,16 @@ export default function Checkout() {
         setManualOrder(order);
         setPaymentStep('manual');
         clearCart();
+        const provider = configResponse.data?.providers?.[formData.paymentMethod];
+        if (provider?.ussdDial && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+          const dial = String(provider.ussdDial)
+            .replace(/\{amount\}/g, String(Math.round(Number(order.total))))
+            .replace(/\{phone\}/g, formattedPhone)
+            .replace(/\{orderId\}/g, String(order._id))
+            .replace(/\{merchant\}/g, String(provider.merchantNumber || ''))
+            .replace(/#/g, '%23');
+          window.location.href = `tel:${dial}`;
+        }
         return;
       }
 
