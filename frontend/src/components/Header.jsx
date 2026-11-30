@@ -243,6 +243,10 @@ export default function Header() {
               ))}
             </div>
             
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Link to="/seller/dashboard" onClick={() => setMobileMenuOpen(false)} className="rounded-xl bg-amber-50 text-amber-800 p-4 text-xs font-black uppercase text-center">Sell on marketplace</Link>
+              {(userType === 'admin' || userType === 'super_admin') && <Link to="/admin/marketplace" onClick={() => setMobileMenuOpen(false)} className="rounded-xl bg-gray-100 p-4 text-xs font-black uppercase text-center">Marketplace admin</Link>}
+            </div>
             <div className="border-t border-gray-100 pt-6">
               {isLoggedIn ? (
                 <div className="space-y-4">
