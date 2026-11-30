@@ -28,6 +28,7 @@ app.use('/api/categories', require('./routes/categories'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/user', require('./routes/user'));
 app.use('/api/orders', require('./routes/orders'));
+app.use('/api/returns', require('./routes/returns'));
 app.use('/api/subscribe', require('./routes/subscribe'));
 app.use('/api/testimonials', require('./routes/testimonials'));
 app.use('/api/reviews', require('./routes/reviews'));
