@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import axios from 'axios';
 import DeliveryMap from '../components/DeliveryMap';
@@ -8,7 +8,9 @@ const API_URL = process.env.NODE_ENV === 'production' ? '/api' : (process.env.RE
 
 export default function TrackOrder() {
   const navigate = useNavigate();
-  const [orderId, setOrderId] = useState('');
+  const [searchParams] = useSearchParams();
+  const [orderId, setOrderId] = useState(searchParams.get('orderId') || '');
+  const [trackingToken, setTrackingToken] = useState(searchParams.get('trackingToken') || '');
   const [orderStatus, setOrderStatus] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -25,7 +27,7 @@ export default function TrackOrder() {
     
     try {
       // We use optionalAuth, but for guest tracking we just send the ID
-      const response = await axios.get(`${API_URL}/orders/${orderId.trim()}`);
+      const response = await axios.get(`${API_URL}/orders/${orderId.trim()}`, { params: trackingToken.trim() ? { trackingToken: trackingToken.trim() } : {} });
       setOrderStatus(response.data);
     } catch (err) {
       console.error('Tracking error:', err);
@@ -66,6 +68,10 @@ export default function TrackOrder() {
                 />
               </div>
               
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2 ml-1">Private tracking token (guest orders)</label>
+                <input type="password" value={trackingToken} onChange={e => setTrackingToken(e.target.value)} placeholder="Enter private token from confirmation" className="w-full bg-gray-50 border-2 border-gray-50 rounded-2xl px-6 py-4 outline-none focus:border-black focus:bg-white transition-all font-bold" autoComplete="off" />
+              </div>
               {error && (
                 <div className="bg-red-50 border border-red-100 text-red-600 px-4 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest">
                   ⚠️ {error}
