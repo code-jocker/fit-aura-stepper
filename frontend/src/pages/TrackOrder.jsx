@@ -26,7 +26,11 @@ export default function TrackOrder() {
     
     try {
       // We use optionalAuth, but for guest tracking we just send the ID
-      const response = await axios.get(`${API_URL}/orders/${orderId.trim()}`, { params: trackingToken.trim() ? { trackingToken: trackingToken.trim() } : {} });
+      const authToken = localStorage.getItem('token');
+      const response = await axios.get(`${API_URL}/orders/${orderId.trim()}`, {
+        params: trackingToken.trim() ? { trackingToken: trackingToken.trim() } : {},
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+      });
       setOrderStatus(response.data);
     } catch (err) {
       console.error('Tracking error:', err);
