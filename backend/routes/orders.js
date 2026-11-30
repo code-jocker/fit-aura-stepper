@@ -46,6 +46,7 @@ router.post('/', optionalAuth, async (req, res) => {
       formattedItems.push({
         productId: product._id,
         name: product.name,
+        category: product.category,
         image: product.images && product.images[0],
         quantity,
         price,
@@ -55,10 +56,43 @@ router.post('/', optionalAuth, async (req, res) => {
     }
     const address = String(deliveryAddress);
     const deliveryFee = /kigali/i.test(address) ? 0 : 5000;
-    // Coupon discounts must be calculated and checked server-side. Until a coupon
-    // is validated here, never accept a discount amount supplied by the browser.
-    const discount = 0;
-    const total = subtotal + deliveryFee;
+    let discount = 0;
+    let promotion = null;
+    const normalizedCoupon = couponCode ? String(couponCode).trim().toUpperCase() : '';
+    if (normalizedCoupon) {
+      const Promotion = require('../models/Promotion');
+      promotion = await Promotion.findOne({
+        code: normalizedCoupon,
+        isActive: true,
+        startDate: { $lte: new Date() },
+        endDate: { $gte: new Date() }
+      });
+      if (!promotion) return res.status(400).json({ message: 'Invalid or expired coupon code' });
+      if (promotion.usageLimit !== null && promotion.usageCount >= promotion.usageLimit) {
+        return res.status(409).json({ message: 'Coupon usage limit reached' });
+      }
+      if (subtotal < Number(promotion.minPurchaseAmount || 0)) {
+        return res.status(400).json({ message: 'Minimum purchase amount for this coupon has not been reached' });
+      }
+      const applicable = formattedItems.filter(item => {
+        if (promotion.applicableTo === 'all') return true;
+        if (promotion.applicableTo === 'categories') return (promotion.categories || []).includes(item.category);
+        if (promotion.applicableTo === 'products') return (promotion.products || []).some(id => String(id) === String(item.productId));
+        return false;
+      });
+      if (!applicable.length) return res.status(400).json({ message: 'Coupon does not apply to products in this order' });
+      const applicableSubtotal = applicable.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      if (promotion.type === 'percentage') {
+        discount = Math.round(applicableSubtotal * Math.max(0, Math.min(100, Number(promotion.value) || 0)) / 100);
+      } else if (promotion.type === 'fixed_amount') {
+        discount = Math.min(applicableSubtotal, Math.max(0, Number(promotion.value) || 0));
+      } else if (promotion.type === 'free_shipping') {
+        discount = deliveryFee;
+      } else {
+        return res.status(400).json({ message: 'This coupon type is not supported in checkout yet' });
+      }
+    }
+    const total = Math.max(0, subtotal + deliveryFee - discount);
     const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');
     const order = new Order({
       userId: req.user ? req.user.id : undefined,
@@ -69,7 +103,7 @@ router.post('/', optionalAuth, async (req, res) => {
       subtotal,
       deliveryFee,
       discount,
-      couponCode: couponCode ? String(couponCode).trim().toUpperCase() : undefined,
+      couponCode: normalizedCoupon || undefined,
       total,
       deliveryAddress: address,
       phone: String(phone).trim(),
@@ -81,6 +115,16 @@ router.post('/', optionalAuth, async (req, res) => {
       status: 'pending'
     });
     await order.save();
+    if (promotion) {
+      const Promotion = require('../models/Promotion');
+      const usageFilter = { _id: promotion._id, isActive: true };
+      if (promotion.usageLimit !== null) usageFilter.$expr = { $lt: ['$usageCount', '$usageLimit'] };
+      const counted = await Promotion.findOneAndUpdate(usageFilter, { $inc: { usageCount: 1 } }, { new: true });
+      if (!counted) {
+        await Order.deleteOne({ _id: order._id });
+        return res.status(409).json({ message: 'Coupon usage limit was reached. Please remove the coupon and try again.' });
+      }
+    }
     // Only clear the authenticated user's cart after the order is safely saved.
     if (req.user) {
       await User.findByIdAndUpdate(req.user.id, { $set: { cart: [] } }).catch(err => {
