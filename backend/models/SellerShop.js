@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const sellerShopSchema = new mongoose.Schema({
-  ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
   name: { type: String, required: true, trim: true, maxlength: 100 },
   slug: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 120 },
   description: { type: String, default: '', maxlength: 2000 },
