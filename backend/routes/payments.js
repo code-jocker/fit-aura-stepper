@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const Order = require('../models/Order');
@@ -66,6 +67,13 @@ router.post('/manual/:orderId/verify', adminAuth, async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId);
     if (!order) return res.status(404).json({ message: 'Order not found.' });
+    if (order.userId) {
+      if (!req.user || String(order.userId) !== String(req.user.id)) return res.status(403).json({ message: 'Not authorized to report payment for this order.' });
+    } else {
+      const trackingToken = clean(req.body && req.body.trackingToken);
+      const tokenHash = crypto.createHash('sha256').update(trackingToken).digest('hex');
+      if (!trackingToken || !order.trackingTokenHash || tokenHash !== order.trackingTokenHash) return res.status(403).json({ message: 'Private guest order tracking token is required.' });
+    }
     if (!['momo', 'airtel'].includes(order.paymentMethod)) return res.status(400).json({ message: 'Only Mobile Money orders can be verified here.' });
     if (order.paymentStatus === 'completed') return res.json({ message: 'Payment is already verified.', order });
     const updated = await Order.findOneAndUpdate(
