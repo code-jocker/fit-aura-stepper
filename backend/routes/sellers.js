@@ -1,0 +1,202 @@
+const express = require('express');
+const mongoose = require('mongoose');
+const router = express.Router();
+const { auth, adminAuth } = require('../middleware/auth');
+const { requireSeller } = require('../middleware/seller');
+const SellerShop = require('../models/SellerShop');
+const SellerSubscription = require('../models/SellerSubscription');
+const Product = require('../models/Product');
+const Order = require('../models/Order');
+
+const PLANS = {
+  starter: { id: 'starter', name: 'Starter', monthlyRwf: 5000, productLimit: 50, description: 'For growing independent sellers' },
+  growth: { id: 'growth', name: 'Growth', monthlyRwf: 15000, productLimit: 500, description: 'For established shops with larger catalogs' }
+};
+const slugify = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
+
+router.get('/plans', (req, res) => res.json({
+  trialDays: 30,
+  plans: Object.values(PLANS),
+  note: 'New approved shops receive a 30-day trial. Subscription payment is manually verified until an online billing provider is configured.'
+}));
+
+router.post('/apply', auth, async (req, res) => {
+  try {
+    const { name, slug, description, contactEmail, phone, address } = req.body || {};
+    if (!name || !contactEmail || !phone || !address) return res.status(400).json({ message: 'Shop name, contact email, phone and address are required' });
+    const existing = await SellerShop.findOne({ ownerId: req.user.id });
+    if (existing) return res.status(409).json({ message: 'You already have a shop application', shop: existing });
+    const normalizedSlug = slugify(slug || name);
+    if (normalizedSlug.length < 3) return res.status(400).json({ message: 'Shop URL must contain at least 3 characters' });
+    if (await SellerShop.findOne({ slug: normalizedSlug })) return res.status(409).json({ message: 'This shop URL is already taken' });
+    const shop = await SellerShop.create({ ownerId: req.user.id, name: name.trim(), slug: normalizedSlug, description, contactEmail, phone, address, status: 'pending' });
+    res.status(201).json({ shop, message: 'Application submitted. A marketplace administrator must approve your shop.' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/me', auth, async (req, res) => {
+  try {
+    const shop = await SellerShop.findOne({ ownerId: req.user.id }).sort({ createdAt: -1 });
+    if (!shop) return res.status(404).json({ message: 'No seller shop found' });
+    const subscription = await SellerSubscription.findOne({ shopId: shop._id }).sort({ createdAt: -1 });
+    res.json({ shop, subscription, plans: Object.values(PLANS), trialDays: 30 });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.get('/public/:slug', async (req, res) => {
+  try {
+    const shop = await SellerShop.findOne({ slug: req.params.slug, status: 'approved' }).select('name slug description logo banner createdAt');
+    if (!shop) return res.status(404).json({ message: 'Shop not found' });
+    const products = await Product.find({ shopId: shop._id, isPublished: true, status: 'published' }).sort('-createdAt').limit(100);
+    res.json({ shop, products });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.put('/me', auth, requireSeller, async (req, res) => {
+  try {
+    const allowed = ['name', 'description', 'logo', 'banner', 'contactEmail', 'phone', 'address'];
+    allowed.forEach(key => { if (req.body[key] !== undefined) req.sellerShop[key] = req.body[key]; });
+    req.sellerShop.updatedAt = new Date();
+    await req.sellerShop.save();
+    res.json(req.sellerShop);
+  } catch (error) { res.status(400).json({ message: error.message }); }
+});
+
+router.get('/dashboard', auth, requireSeller, async (req, res) => {
+  try {
+    const shopId = req.sellerShop._id;
+    const products = await Product.countDocuments({ shopId });
+    const liveProducts = await Product.countDocuments({ shopId, isPublished: true, status: 'published' });
+    const orderItems = await Order.aggregate([
+      { $unwind: '$items' },
+      { $match: { 'items.shopId': shopId } },
+      { $group: { _id: null, orderCount: { $addToSet: '$_id' }, units: { $sum: '$items.quantity' }, grossRwf: { $sum: { $multiply: ['$items.price', '$items.quantity'] } } } }
+    ]);
+    res.json({ shop: req.sellerShop, subscription: req.sellerSubscription, products, liveProducts, orders: orderItems[0]?.orderCount?.length || 0, unitsSold: orderItems[0]?.units || 0, grossRwf: orderItems[0]?.grossRwf || 0 });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.get('/products', auth, requireSeller, async (req, res) => {
+  const products = await Product.find({ shopId: req.sellerShop._id }).sort('-createdAt');
+  res.json(products);
+});
+
+router.post('/products', auth, requireSeller, async (req, res) => {
+  try {
+    const { name, brand, category, price, description, images, stock, salePrice, sizes, colors, variants, sku, tags } = req.body || {};
+    if (!name || !brand || !category || !description || !Array.isArray(images) || !images.length || !Number.isFinite(Number(price)) || Number(price) <= 0) {
+      return res.status(400).json({ message: 'Name, brand, category, positive price, description and at least one image are required' });
+    }
+    const plan = PLANS[req.sellerSubscription.plan] || PLANS.starter;
+    const count = await Product.countDocuments({ shopId: req.sellerShop._id });
+    if (count >= plan.productLimit) return res.status(403).json({ message: `Your ${plan.name} plan allows ${plan.productLimit} products` });
+    const product = await Product.create({
+      name, brand, category, price: Number(price), description, images,
+      salePrice: salePrice ? Number(salePrice) : undefined,
+      stock: Math.max(0, Number(stock) || 0), sizes: sizes || [], colors: colors || [], variants: variants || [],
+      sku, tags: tags || [], isPublished: false, status: 'draft',
+      sellerId: req.user.id, shopId: req.sellerShop._id
+    });
+    res.status(201).json(product);
+  } catch (error) { res.status(400).json({ message: error.message }); }
+});
+
+router.put('/products/:id', auth, requireSeller, async (req, res) => {
+  try {
+    const product = await Product.findOne({ _id: req.params.id, shopId: req.sellerShop._id });
+    if (!product) return res.status(404).json({ message: 'Product not found in your shop' });
+    const allowed = ['name','brand','category','subcategory','audience','price','salePrice','description','shortDescription','images','sizes','colors','variants','stock','tags','sku'];
+    allowed.forEach(key => { if (req.body[key] !== undefined) product[key] = req.body[key]; });
+    product.isPublished = false;
+    product.status = 'draft';
+    await product.save();
+    res.json(product);
+  } catch (error) { res.status(400).json({ message: error.message }); }
+});
+
+router.delete('/products/:id', auth, requireSeller, async (req, res) => {
+  const result = await Product.deleteOne({ _id: req.params.id, shopId: req.sellerShop._id });
+  if (!result.deletedCount) return res.status(404).json({ message: 'Product not found in your shop' });
+  res.json({ message: 'Product deleted' });
+});
+
+router.get('/orders', auth, requireSeller, async (req, res) => {
+  const orders = await Order.find({ 'items.shopId': req.sellerShop._id }).sort('-createdAt').limit(200).select('-trackingTokenHash');
+  res.json(orders.map(order => {
+    const doc = order.toObject();
+    doc.items = doc.items.filter(item => String(item.shopId) === String(req.sellerShop._id));
+    return doc;
+  }));
+});
+
+router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
+  const allowed = ['confirmed', 'shipped', 'delivered', 'cancelled'];
+  if (!allowed.includes(req.body.status)) return res.status(400).json({ message: 'Invalid fulfillment status' });
+  const order = await Order.findOne({ _id: req.params.orderId, 'items.shopId': req.sellerShop._id });
+  if (!order) return res.status(404).json({ message: 'Order not found for your shop' });
+  if (order.status === 'delivered' || order.status === 'cancelled') return res.status(409).json({ message: 'This order is already closed' });
+  order.status = req.body.status;
+  order.updatedAt = new Date();
+  await order.save();
+  res.json({ message: 'Order status updated', order });
+});
+
+router.post('/subscription/report-payment', auth, async (req, res) => {
+  try {
+    const shop = await SellerShop.findOne({ ownerId: req.user.id });
+    if (!shop || shop.status !== 'approved') return res.status(403).json({ message: 'Approved shop required' });
+    const plan = PLANS[req.body.plan];
+    if (!plan) return res.status(400).json({ message: 'Choose a valid plan' });
+    const reference = String(req.body.reference || '').trim();
+    if (reference.length < 5 || reference.length > 120) return res.status(400).json({ message: 'Enter a valid Mobile Money transaction reference' });
+    const subscription = await SellerSubscription.create({ shopId: shop._id, plan: plan.id, status: 'past_due', trialStart: new Date(), trialEnd: new Date(), amountRwf: plan.monthlyRwf, paymentReference: reference, paymentReportedAt: new Date() });
+    res.status(201).json({ message: 'Payment reference submitted for admin verification. Your subscription is not active until verified.', subscription });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.get('/admin/applications', adminAuth, async (req, res) => {
+  const shops = await SellerShop.find({ status: 'pending' }).sort('createdAt').limit(200);
+  res.json(shops);
+});
+
+router.put('/admin/:shopId/approve', adminAuth, async (req, res) => {
+  try {
+    const shop = await SellerShop.findById(req.params.shopId);
+    if (!shop) return res.status(404).json({ message: 'Shop not found' });
+    shop.status = 'approved'; shop.approvedAt = new Date(); shop.reviewNote = String(req.body.note || 'Approved'); shop.updatedAt = new Date();
+    await shop.save();
+    const existing = await SellerSubscription.findOne({ shopId: shop._id });
+    if (!existing) {
+      const start = new Date(); const end = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
+      await SellerSubscription.create({ shopId: shop._id, plan: 'starter', status: 'trialing', trialStart: start, trialEnd: end, currentPeriodStart: start, currentPeriodEnd: end, amountRwf: 0 });
+    }
+    res.json({ message: 'Shop approved and 30-day free trial started', shop });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.put('/admin/:shopId/reject', adminAuth, async (req, res) => {
+  const shop = await SellerShop.findByIdAndUpdate(req.params.shopId, { status: 'rejected', reviewNote: String(req.body.note || 'Rejected'), updatedAt: new Date() }, { new: true });
+  if (!shop) return res.status(404).json({ message: 'Shop not found' });
+  res.json(shop);
+});
+
+router.get('/admin/subscriptions/pending', adminAuth, async (req, res) => {
+  const subscriptions = await SellerSubscription.find({ status: 'past_due', paymentReportedAt: { $ne: null }, paymentVerifiedAt: null }).populate('shopId', 'name slug ownerId');
+  res.json(subscriptions);
+});
+
+router.put('/admin/subscriptions/:subscriptionId/verify', adminAuth, async (req, res) => {
+  try {
+    const subscription = await SellerSubscription.findById(req.params.subscriptionId);
+    if (!subscription) return res.status(404).json({ message: 'Subscription not found' });
+    if (!subscription.paymentReference || subscription.paymentVerifiedAt) return res.status(409).json({ message: 'No pending payment reference to verify' });
+    const now = new Date(); const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    subscription.status = 'active'; subscription.paymentVerifiedAt = now; subscription.currentPeriodStart = now; subscription.currentPeriodEnd = periodEnd; subscription.updatedAt = now;
+    await subscription.save();
+    res.json({ message: 'Subscription payment verified and activated', subscription });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+module.exports = router;
