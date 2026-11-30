@@ -1,4 +1,5 @@
-const express = require('express');\nconst crypto = require('crypto');
+const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { auth, optionalAuth, adminAuth } = require('../middleware/auth');
 const { validateOrderUpdate } = require('../middleware/validation');
@@ -58,8 +59,10 @@ router.post('/', optionalAuth, async (req, res) => {
     // is validated here, never accept a discount amount supplied by the browser.
     const discount = 0;
     const total = subtotal + deliveryFee;
-    const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');\n    const order = new Order({
-      userId: req.user ? req.user.id : undefined,\n      trackingTokenHash: guestTrackingToken ? crypto.createHash('sha256').update(guestTrackingToken).digest('hex') : undefined,
+    const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');
+    const order = new Order({
+      userId: req.user ? req.user.id : undefined,
+      trackingTokenHash: guestTrackingToken ? crypto.createHash('sha256').update(guestTrackingToken).digest('hex') : undefined,
       customerName: String(customerName).trim(),
       email: String(email).trim().toLowerCase(),
       items: formattedItems,
@@ -84,7 +87,9 @@ router.post('/', optionalAuth, async (req, res) => {
         console.error('Could not clear customer cart after order creation:', err.message);
       });
     }
-    const responseOrder = order.toObject();\n    if (guestTrackingToken) responseOrder.trackingToken = guestTrackingToken;\n    return res.status(201).json(responseOrder);
+    const responseOrder = order.toObject();
+    if (guestTrackingToken) responseOrder.trackingToken = guestTrackingToken;
+    return res.status(201).json(responseOrder);
   } catch (error) {
     console.error('Order creation failed:', error.message);
     return res.status(500).json({ message: 'Could not create order. Please try again.' });
@@ -198,7 +203,10 @@ router.put('/:orderId/delivered', auth, async (req, res) => {
     }
 
     order.status = 'delivered';
-    if (order.paymentMethod === 'cash') {\n      order.paymentStatus = 'completed';\n      order.paymentVerifiedAt = new Date();\n    }
+    if (order.paymentMethod === 'cash') {
+      order.paymentStatus = 'completed';
+      order.paymentVerifiedAt = new Date();
+    }
     order.deliveredAt = Date.now();
     order.updatedAt = Date.now();
     if (deliveryNote) order.deliveryNote = deliveryNote;
