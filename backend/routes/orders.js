@@ -45,6 +45,8 @@ router.post('/', optionalAuth, async (req, res) => {
       subtotal += price * quantity;
       formattedItems.push({
         productId: product._id,
+        sellerId: product.sellerId || undefined,
+        shopId: product.shopId || undefined,
         name: product.name,
         category: product.category,
         image: product.images && product.images[0],
@@ -94,12 +96,21 @@ router.post('/', optionalAuth, async (req, res) => {
     }
     const total = Math.max(0, subtotal + deliveryFee - discount);
     const guestTrackingToken = req.user ? null : crypto.randomBytes(32).toString('hex');
+    const sellerOrders = Array.from(formattedItems.reduce((groups, item, index) => {
+      if (item.shopId) {
+        const key = String(item.shopId);
+        if (!groups.has(key)) groups.set(key, { shopId: item.shopId, sellerId: item.sellerId, itemIndexes: [], status: 'pending', updatedAt: new Date() });
+        groups.get(key).itemIndexes.push(index);
+      }
+      return groups;
+    }, new Map()).values());
     const order = new Order({
       userId: req.user ? req.user.id : undefined,
       trackingTokenHash: guestTrackingToken ? crypto.createHash('sha256').update(guestTrackingToken).digest('hex') : undefined,
       customerName: String(customerName).trim(),
       email: String(email).trim().toLowerCase(),
       items: formattedItems,
+      sellerOrders,
       subtotal,
       deliveryFee,
       discount,
