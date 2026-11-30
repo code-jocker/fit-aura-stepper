@@ -54,7 +54,12 @@ export default function SellerDashboard() {
       setProducts(prev => [result.data, ...prev]); setProduct(initialProduct); setNotice('Product saved as draft. Submit it for marketplace review before it appears publicly.');
     } catch (e) { setError(e.response?.data?.message || 'Could not create product'); }
   };
-  const uploadImages = async () => {\n    if (!imageFiles.length) return;\n    try { const response = await sellerService.uploadImages(imageFiles); setProduct(p => ({ ...p, images: [p.images, ...(response.data.urls || [])].filter(Boolean).join(', ') })); setImageFiles([]); setNotice('Images uploaded. Save the product draft to use them.'); }\n    catch (e) { setError(e.response?.data?.message || 'Image upload failed'); }\n  };\n  const submitReview = async (id) => {
+  const uploadImages = async () => {
+    if (!imageFiles.length) return;
+    try { const response = await sellerService.uploadImages(imageFiles); setProduct(p => ({ ...p, images: [p.images, ...(response.data.urls || [])].filter(Boolean).join(', ') })); setImageFiles([]); setNotice('Images uploaded. Save the product draft to use them.'); }
+    catch (e) { setError(e.response?.data?.message || 'Image upload failed'); }
+  };
+  const submitReview = async (id) => {
     try { await sellerService.submitProduct(id); setNotice('Product submitted for marketplace review.'); await load(); }
     catch (e) { setError(e.response?.data?.message || 'Could not submit product'); }
   };
