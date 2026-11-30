@@ -7,6 +7,7 @@ const SellerShop = require('../models/SellerShop');
 const SellerSubscription = require('../models/SellerSubscription');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
+const { upload } = require('../config/cloudinary');
 const MarketplaceSettings = require('../models/MarketplaceSettings');
 
 const PLANS = {
@@ -80,6 +81,11 @@ router.get('/dashboard', auth, requireSeller, async (req, res) => {
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
 
+router.post('/upload', auth, requireSeller, upload.array('images', 10), async (req, res) => {
+  if (!req.files || !req.files.length) return res.status(400).json({ message: 'Select at least one image' });
+  res.json({ urls: req.files.map(file => file.path) });
+});
+
 router.get('/products', auth, requireSeller, async (req, res) => {
   const products = await Product.find({ shopId: req.sellerShop._id }).sort('-createdAt');
   res.json(products);
@@ -98,7 +104,7 @@ router.post('/products', auth, requireSeller, async (req, res) => {
       name, brand, category, price: Number(price), description, images,
       salePrice: salePrice ? Number(salePrice) : undefined,
       stock: Math.max(0, Number(stock) || 0), sizes: sizes || [], colors: colors || [], variants: variants || [],
-      sku, tags: tags || [], isPublished: false, status: 'draft',
+      sku, slug: `${req.sellerShop.slug}-${slugify(name)}-${Date.now().toString(36)}`, tags: tags || [], isPublished: false, status: 'draft',
       sellerId: req.user.id, shopId: req.sellerShop._id
     });
     res.status(201).json(product);
