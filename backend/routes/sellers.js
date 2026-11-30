@@ -40,8 +40,10 @@ router.get('/me', auth, async (req, res) => {
   try {
     const shop = await SellerShop.findOne({ ownerId: req.user.id }).sort({ createdAt: -1 });
     if (!shop) return res.status(404).json({ message: 'No seller shop found' });
-    const subscription = await SellerSubscription.findOne({ shopId: shop._id }).sort({ createdAt: -1 });
-    res.json({ shop, subscription, plans: Object.values(PLANS), trialDays: 30 });
+    const now = new Date();
+    const subscription = await SellerSubscription.findOne({ shopId: shop._id, $or: [ { status: 'trialing', trialEnd: { $gt: now } }, { status: 'active', currentPeriodEnd: { $gt: now } } ] }).sort({ currentPeriodEnd: -1, trialEnd: -1 });
+    const pendingPayment = await SellerSubscription.findOne({ shopId: shop._id, status: 'payment_pending' }).sort({ createdAt: -1 });
+    res.json({ shop, subscription, pendingPayment, plans: Object.values(PLANS), trialDays: 30 });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
 
