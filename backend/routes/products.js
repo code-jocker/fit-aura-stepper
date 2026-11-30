@@ -137,7 +137,10 @@ router.post('/delete-image', adminAuth, async (req, res) => {
  *                 $ref: '#/components/schemas/Product'
  */
 // Get all products with filtering and search
-router.get('/', (req, res, next) => {\n  if (req.query.adminView === 'true' || req.query.comingSoon === 'true') return adminAuth(req, res, next);\n  return next();\n}, async (req, res) => {
+router.get('/', (req, res, next) => {
+  if (req.query.adminView === 'true' || req.query.comingSoon === 'true') return adminAuth(req, res, next);
+  return next();
+}, async (req, res) => {
   try {
     const { category, sale, featured, isNew, comingSoon, limit = 10, sort = '-createdAt', search } = req.query;
     
