@@ -147,6 +147,20 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   if (['delivered', 'cancelled'].includes(fulfillment.status)) return res.status(409).json({ message: 'This shop fulfillment is already closed' });
   const transitions = { pending: ['confirmed','cancelled'], confirmed: ['shipped','cancelled'], shipped: ['delivered'] };
   if (!(transitions[fulfillment.status] || []).includes(req.body.status)) return res.status(409).json({ message: 'Invalid fulfillment status transition' });
+  if (req.body.status === 'cancelled') {
+    const Product = require('../models/Product');
+    for (const index of fulfillment.itemIndexes || []) {
+      const item = order.items[index];
+      if (!item?.productId) continue;
+      const product = await Product.findById(item.productId);
+      if (!product) continue;
+      if (product.variants && product.variants.length && item.size && item.size !== 'N/A') {
+        await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
+      } else {
+        await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
+      }
+    }
+  }
   fulfillment.status = req.body.status;
   fulfillment.updatedAt = new Date();
   order.updatedAt = new Date();
