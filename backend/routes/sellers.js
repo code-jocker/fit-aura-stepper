@@ -158,7 +158,6 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   if (!fulfillment) return res.status(404).json({ message: 'Shop fulfillment not found' });
   if (['delivered', 'cancelled'].includes(fulfillment.status)) return res.status(409).json({ message: 'This shop fulfillment is already closed' });
   if (['shipped', 'delivered'].includes(req.body.status) && ['momo', 'airtel'].includes(order.paymentMethod) && order.paymentStatus !== 'completed') return res.status(409).json({ message: 'Verify the Mobile Money payment before shipping or delivering this order.' });
-  if (req.body.status === 'cancelled' && order.paymentStatus !== 'pending') return res.status(409).json({ message: 'Orders with a reported or completed payment must be handled by the administrator for refund verification.' });
   const transitions = { pending: ['confirmed','cancelled'], confirmed: ['shipped','cancelled'], shipped: ['delivered'] };
   if (!(transitions[fulfillment.status] || []).includes(req.body.status)) return res.status(409).json({ message: 'Invalid fulfillment status transition' });
   if (req.body.status === 'cancelled') {
@@ -179,7 +178,8 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   if (req.body.trackingNumber !== undefined) fulfillment.trackingNumber = String(req.body.trackingNumber).trim().slice(0,120);
   fulfillment.updatedAt = new Date();
   const states = order.sellerOrders.map(group => group.status);
-  if (states.length && states.every(status => status === 'delivered')) order.status = 'delivered';
+  if (states.length && states.every(status => status === 'delivered')) { order.status = 'delivered'; order.deliveredAt = new Date(); }
+  if (order.status === 'delivered' && order.paymentMethod === 'cash') { order.paymentStatus = 'completed'; order.paymentVerifiedAt = new Date(); }
   else if (states.length && states.every(status => status === 'cancelled')) order.status = 'cancelled';
   else if (states.length && states.every(status => ['shipped','delivered','cancelled'].includes(status)) && states.some(status => status === 'shipped' || status === 'delivered')) order.status = 'shipped';
   else if (states.length && states.every(status => ['confirmed','shipped','delivered','cancelled'].includes(status)) && states.some(status => ['confirmed','shipped','delivered'].includes(status))) order.status = 'confirmed';
