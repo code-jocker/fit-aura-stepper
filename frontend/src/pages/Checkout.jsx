@@ -26,7 +26,13 @@ export default function Checkout() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [discount, setDiscount] = useState(0);
   const [couponLoading, setCouponLoading] = useState(false);
-  const [couponError, setCouponError] = useState('');\n  const [manualOrder, setManualOrder] = useState(null);\n  const [paymentConfig, setPaymentConfig] = useState(null);\n  const [transactionReference, setTransactionReference] = useState('');\n  const [paymentNote, setPaymentNote] = useState('');\n  const [reportingPayment, setReportingPayment] = useState(false);\n  const [paymentReportMessage, setPaymentReportMessage] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [manualOrder, setManualOrder] = useState(null);
+  const [paymentConfig, setPaymentConfig] = useState(null);
+  const [transactionReference, setTransactionReference] = useState('');
+  const [paymentNote, setPaymentNote] = useState('');
+  const [reportingPayment, setReportingPayment] = useState(false);
+  const [paymentReportMessage, setPaymentReportMessage] = useState('');
 
   const validateRwandaPhone = (phone) => {
     // Basic Rwanda phone validation: starts with 078, 079, 072, 073 and is 10 digits
