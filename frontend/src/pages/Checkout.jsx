@@ -155,7 +155,7 @@ export default function Checkout() {
       setPaymentStep('success');
       await new Promise(resolve => setTimeout(resolve, 900));
       clearCart();
-      navigate(`/order-confirmation/${order._id}`);
+      navigate(`/order-confirmation/${order._id}?trackingToken=${order.trackingToken || ''}`);
     } catch (error) {
       console.error('Checkout error:', error);
       alert('We encountered an issue processing your order. Please check your connection or try again. If the problem persists, contact our support.');
@@ -234,7 +234,7 @@ export default function Checkout() {
                   <button disabled={reportingPayment} className="w-full bg-black text-white rounded-xl py-4 font-black uppercase text-sm disabled:opacity-50">{reportingPayment ? 'Submitting...' : 'I have paid — submit reference'}</button>
                 </form>
                 {paymentReportMessage && <p className="text-sm text-green-700">{paymentReportMessage}</p>}
-                <button type="button" onClick={() => navigate(`/order-confirmation/${manualOrder._id}`)} className="w-full border rounded-xl py-3 text-xs font-bold uppercase">Continue to order details</button>
+                <button type="button" onClick={() => navigate(`/order-confirmation/${manualOrder._id}?trackingToken=${manualOrder.trackingToken || ''}`)} className="w-full border rounded-xl py-3 text-xs font-bold uppercase">Continue to order details</button>
               </div>
             )}
             {paymentStep === 'success' && (
