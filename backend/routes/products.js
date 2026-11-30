@@ -147,7 +147,7 @@ router.get('/', (req, res, next) => {
     let filter = { isPublished: true };
     const SellerShop = require('../models/SellerShop');
     const approvedShopIds = await SellerShop.find({ status: 'approved' }).distinct('_id');
-    filter.$and = [{ $or: [{ shopId: { $exists: false } }, { shopId: null }, { shopId: { $in: approvedShopIds } }] }];
+    filter.$and = [{ $or: [{ shopId: { $exists: false } }, { shopId: null }, { $and: [{ shopId: { $in: approvedShopIds } }, { marketplaceReviewStatus: 'approved' }] }] }];
     if (comingSoon === 'true') {
       filter = { isPublished: false };
     } else if (req.query.adminView === 'true') {
