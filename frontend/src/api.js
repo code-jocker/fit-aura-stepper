@@ -100,14 +100,8 @@ export const orderService = {
 };
 
 export const paymentService = {
-  initiateMomo: (data) => 
-    api.post('/payments/momo', data),
-  initiateAirtel: (data) => 
-    api.post('/payments/airtel', data),
-  initiateFlutterwave: (data) =>
-    api.post('/payments/flutterwave/initialize', data),
-  verifyFlutterwave: (params) =>
-    api.get('/payments/flutterwave/verify', { params }),
+  getManualConfig: () => api.get('/payments/manual/config'),
+  reportManual: (data) => api.post('/payments/manual/report', data),
 };
 
 export const subscriptionService = {
