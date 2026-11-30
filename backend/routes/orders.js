@@ -198,7 +198,7 @@ router.put('/:orderId/delivered', auth, async (req, res) => {
     }
 
     order.status = 'delivered';
-    order.paymentStatus = 'completed'; // Assume paid if delivered
+    if (order.paymentMethod === 'cash') {\n      order.paymentStatus = 'completed';\n      order.paymentVerifiedAt = new Date();\n    }
     order.deliveredAt = Date.now();
     order.updatedAt = Date.now();
     if (deliveryNote) order.deliveryNote = deliveryNote;
