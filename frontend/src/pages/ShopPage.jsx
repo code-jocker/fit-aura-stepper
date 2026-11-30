@@ -1,0 +1,12 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { sellerService } from '../api';
+
+export default function ShopPage() {
+  const { slug } = useParams();
+  const [data,setData]=useState(null); const [loading,setLoading]=useState(true); const [error,setError]=useState('');
+  useEffect(()=>{let alive=true;setLoading(true);sellerService.publicShop(slug).then(r=>{if(alive)setData(r.data);}).catch(e=>{if(alive)setError(e.response?.data?.message||'Shop not found');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[slug]);
+  if(loading)return <div className="container py-24 text-center">Loading shop…</div>;
+  if(error||!data)return <div className="container py-24 text-center"><h1 className="text-3xl font-black">Shop unavailable</h1><p className="text-gray-500 mt-3">{error}</p><Link to="/products" className="inline-block mt-6 rounded-xl bg-black text-white px-6 py-3">Browse marketplace</Link></div>;
+  return <div className="min-h-screen bg-gray-50"><div className="bg-black text-white"><div className="container py-12 md:py-20">{data.shop.banner&&<img src={data.shop.banner} alt="" className="w-full max-h-64 object-cover rounded-2xl mb-8"/>}<div className="flex items-center gap-5">{data.shop.logo&&<img src={data.shop.logo} alt="" className="w-20 h-20 rounded-2xl object-cover bg-white"/>}<div><p className="text-amber-400 text-xs font-black uppercase tracking-widest">Verified marketplace shop</p><h1 className="text-3xl md:text-5xl font-black mt-2">{data.shop.name}</h1></div></div><p className="text-gray-300 max-w-2xl mt-5">{data.shop.description}</p></div></div><div className="container py-10"><h2 className="text-2xl font-black mb-6">Shop products ({data.products.length})</h2>{!data.products.length?<p className="text-gray-500">This shop has no published products yet.</p>:<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">{data.products.map(p=><Link key={p._id} to={`/product/${p._id}`} className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition"><img src={p.images?.[0]} alt={p.name} className="w-full aspect-square object-cover bg-gray-100"/><div className="p-4"><p className="font-bold text-sm line-clamp-2">{p.name}</p><p className="font-black text-amber-700 mt-2">{Number(p.salePrice||p.price).toLocaleString()} RWF</p></div></Link>)}</div>}</div></div>;
+}
