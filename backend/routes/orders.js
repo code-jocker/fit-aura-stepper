@@ -146,6 +146,7 @@ router.post('/', optionalAuth, async (req, res) => {
       const allocatedDiscount = subtotal > 0 ? Math.round(sellerDiscountTotal * groupGross / subtotal) : 0;
       const sellerSubtotal = Math.max(0, groupGross - allocatedDiscount);
       const commissionRwf = Math.round(sellerSubtotal * commissionRate / 100);
+      group.units = group.itemIndexes.reduce((sum, index) => sum + formattedItems[index].quantity, 0);
       group.grossRwf = groupGross;
       group.discountRwf = allocatedDiscount;
       group.subtotalRwf = sellerSubtotal;
