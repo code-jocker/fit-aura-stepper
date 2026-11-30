@@ -37,6 +37,7 @@ const orderSchema = new mongoose.Schema({
     status: { type: String, enum: ['pending','confirmed','shipped','delivered','cancelled'], default: 'pending' },
     trackingNumber: String,
     updatedAt: Date,
+    units: { type: Number, default: 0 },
     grossRwf: { type: Number, default: 0 },
     discountRwf: { type: Number, default: 0 },
     subtotalRwf: { type: Number, default: 0 },
