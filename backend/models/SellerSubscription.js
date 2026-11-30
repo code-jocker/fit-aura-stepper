@@ -9,7 +9,7 @@ const sellerSubscriptionSchema = new mongoose.Schema({
   currentPeriodStart: Date,
   currentPeriodEnd: Date,
   amountRwf: { type: Number, default: 0 },
-  paymentReference: String,
+  paymentReference: { type: String, unique: true, sparse: true },
   paymentReportedAt: Date,
   paymentVerifiedAt: Date,
   cancelledAt: Date,
