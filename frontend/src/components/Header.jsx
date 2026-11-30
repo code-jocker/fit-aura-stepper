@@ -186,6 +186,8 @@ export default function Header() {
                 </Link>
               )}
               
+              <Link to="/seller/dashboard" className="hidden md:block text-[10px] font-black uppercase tracking-wider text-amber-700 hover:text-black">Sell on marketplace</Link>
+              {isLoggedIn && (userType === 'admin' || userType === 'super_admin') && <Link to="/admin/marketplace" className="hidden md:block text-[10px] font-black uppercase tracking-wider text-gray-600">Marketplace admin</Link>}
               {/* Mobile menu button */}
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
