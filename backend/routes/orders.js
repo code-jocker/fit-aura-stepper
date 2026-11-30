@@ -44,11 +44,6 @@ router.post('/', optionalAuth, async (req, res) => {
       }
       const product = await Product.findOne({ _id: productId, isPublished: true, status: 'published' });
       if (!product) return res.status(400).json({ message: 'A product in your cart is unavailable' });
-      if (product.shopId) {
-        const SellerShop = require('../models/SellerShop');
-        const shop = await SellerShop.findOne({ _id: product.shopId, status: 'approved' });
-        if (!shop || product.marketplaceReviewStatus !== 'approved') return res.status(400).json({ message: 'This seller product is not available for purchase' });
-      }
       const size = String(item.size || 'N/A');
       const color = String(item.color || 'N/A');
       let variant = null;
@@ -242,21 +237,23 @@ router.post('/:orderId/cancel', optionalAuth, async (req, res) => {
     }
     if (order.status !== 'pending') return res.status(409).json({ message: 'Only pending orders can be cancelled. Contact support for other order statuses.' });
     if (order.paymentStatus !== 'pending') return res.status(409).json({ message: 'A payment was reported or completed. Contact support to safely cancel and arrange any refund.' });
+    const cancelled = await Order.findOneAndUpdate(
+      { _id: order._id, status: 'pending', paymentStatus: 'pending' },
+      { $set: { status: 'cancelled', updatedAt: new Date(), 'sellerOrders.$[].status': 'cancelled', 'sellerOrders.$[].updatedAt': new Date() } },
+      { new: true }
+    );
+    if (!cancelled) return res.status(409).json({ message: 'Order was updated by another request. Refresh and try again.' });
     const Product = require('../models/Product');
-    for (const item of order.items) {
+    for (const item of cancelled.items) {
       if (!item.productId) continue;
-      const product = await Product.findById(item.productId);
-      if (!product) continue;
-      if (product.variants && product.variants.length && item.size && item.size !== 'N/A') {
-        await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
+      if (item.size && item.size !== 'N/A') {
+        const variantResult = await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
+        if (!variantResult.modifiedCount) await Product.updateOne({ _id: item.productId, variants: { $size: 0 } }, { $inc: { stock: item.quantity } });
       } else {
         await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
       }
     }
-    order.status = 'cancelled'; order.updatedAt = new Date();
-    order.sellerOrders.forEach(group => { group.status = 'cancelled'; group.updatedAt = new Date(); });
-    await order.save();
-    const result = order.toObject(); delete result.trackingTokenHash;
+    const result = cancelled.toObject(); delete result.trackingTokenHash;
     res.json({ message: 'Order cancelled and inventory restored', order: result });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
@@ -285,6 +282,33 @@ router.get('/:orderId', optionalAuth, async (req, res) => {
   }
 });
 
+// Admin cancellation atomically closes only pending unpaid orders before restoring stock.
+router.post('/:orderId/cancel', adminAuth, async (req, res) => {
+  try {
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.orderId, status: 'pending', paymentStatus: 'pending' },
+      { $set: { status: 'cancelled', updatedAt: new Date(), adminNote: String(req.body.note || '').slice(0, 1000), 'sellerOrders.$[].status': 'cancelled', 'sellerOrders.$[].updatedAt': new Date() } },
+      { new: true }
+    );
+    if (!order) return res.status(409).json({ message: 'Only pending, unpaid orders can be cancelled. Reported/completed payments require manual refund handling.' });
+    const Product = require('../models/Product');
+    for (const item of order.items) {
+      if (!item.productId) continue;
+      if (item.size && item.size !== 'N/A') {
+        const restored = await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
+        if (!restored.modifiedCount) await Product.updateOne({ _id: item.productId, variants: { $size: 0 } }, { $inc: { stock: item.quantity } });
+      } else {
+        await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
+      }
+    }
+    const safeOrder = order.toObject(); delete safeOrder.trackingTokenHash;
+    return res.json({ message: 'Order cancelled and inventory restored.', order: safeOrder });
+  } catch (error) {
+    console.error('Admin order cancellation failed:', error.message);
+    return res.status(500).json({ message: 'Could not cancel order safely.' });
+  }
+});
+
 // Update order (ADMIN)
 router.put('/:orderId', adminAuth, validateOrderUpdate, async (req, res) => {
   try {
@@ -295,6 +319,9 @@ router.put('/:orderId', adminAuth, validateOrderUpdate, async (req, res) => {
       return res.status(404).json({ message: 'Order not found' });
     }
 
+    if (paymentStatus === 'completed') return res.status(400).json({ message: 'Use the dedicated Mobile Money verification workflow to mark a payment completed.' });
+    if (status === 'cancelled') return res.status(400).json({ message: 'Use the cancellation action so inventory is restored safely.' });
+    if (status && ['shipped', 'delivered'].includes(status) && ['momo', 'airtel'].includes(order.paymentMethod) && order.paymentStatus !== 'completed') return res.status(409).json({ message: 'Verify Mobile Money payment before shipping or delivering this order.' });
     if (status) order.status = status;
     if (paymentStatus) order.paymentStatus = paymentStatus;
     if (deliveryAddress) order.deliveryAddress = deliveryAddress;

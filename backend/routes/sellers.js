@@ -52,7 +52,7 @@ router.get('/public/:slug', async (req, res) => {
   try {
     const shop = await SellerShop.findOne({ slug: req.params.slug, status: 'approved' }).select('name slug description logo banner createdAt');
     if (!shop) return res.status(404).json({ message: 'Shop not found' });
-    const products = await Product.find({ shopId: shop._id, isPublished: true, status: 'published', marketplaceReviewStatus: 'approved' }).sort('-createdAt').limit(100);
+    const products = await Product.find({ shopId: shop._id, isPublished: true, status: 'published' }).sort('-createdAt').limit(100);
     res.json({ shop, products });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
@@ -153,6 +153,8 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   const fulfillment = order.sellerOrders.find(group => String(group.shopId) === String(req.sellerShop._id));
   if (!fulfillment) return res.status(404).json({ message: 'Shop fulfillment not found' });
   if (['delivered', 'cancelled'].includes(fulfillment.status)) return res.status(409).json({ message: 'This shop fulfillment is already closed' });
+  if (['shipped', 'delivered'].includes(req.body.status) && ['momo', 'airtel'].includes(order.paymentMethod) && order.paymentStatus !== 'completed') return res.status(409).json({ message: 'Verify the Mobile Money payment before shipping or delivering this order.' });
+  if (req.body.status === 'cancelled' && order.paymentStatus !== 'pending') return res.status(409).json({ message: 'Orders with a reported or completed payment must be handled by the administrator for refund verification.' });
   const transitions = { pending: ['confirmed','cancelled'], confirmed: ['shipped','cancelled'], shipped: ['delivered'] };
   if (!(transitions[fulfillment.status] || []).includes(req.body.status)) return res.status(409).json({ message: 'Invalid fulfillment status transition' });
   if (req.body.status === 'cancelled') {
@@ -172,7 +174,7 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   fulfillment.status = req.body.status;
   fulfillment.updatedAt = new Date();
   const states = order.sellerOrders.map(group => group.status);
-  if (states.length && states.every(status => status === 'delivered')) { order.status = 'delivered'; order.deliveredAt = new Date(); }
+  if (states.length && states.every(status => status === 'delivered')) order.status = 'delivered';
   else if (states.length && states.every(status => status === 'cancelled')) order.status = 'cancelled';
   else if (states.length && states.every(status => ['shipped','delivered','cancelled'].includes(status)) && states.some(status => status === 'shipped' || status === 'delivered')) order.status = 'shipped';
   else if (states.length && states.every(status => ['confirmed','shipped','delivered','cancelled'].includes(status)) && states.some(status => ['confirmed','shipped','delivered'].includes(status))) order.status = 'confirmed';
