@@ -1,6 +1,5 @@
 const express = require('express');
 const crypto = require('crypto');
-const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const Order = require('../models/Order');
