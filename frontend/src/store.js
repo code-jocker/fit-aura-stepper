@@ -39,15 +39,23 @@ export const useStore = create((set) => ({
     return { cart: newCart };
   }),
   
-  removeFromCart: (productId) => set((state) => {
-    const newCart = state.cart.filter(item => item.productId !== productId);
+  removeFromCart: (productId, size, color) => set((state) => {
+    const newCart = state.cart.filter(item =>
+      item.productId !== productId ||
+      (size !== undefined && item.size !== size) ||
+      (color !== undefined && item.color !== color)
+    );
     localStorage.setItem('cart', JSON.stringify(newCart));
     return { cart: newCart };
   }),
-  
-  updateCartItem: (productId, quantity) => set((state) => {
+
+  updateCartItem: (productId, quantity, size, color) => set((state) => {
     const newCart = state.cart.map(item =>
-      item.productId === productId ? { ...item, quantity } : item
+      item.productId === productId &&
+      (size === undefined || item.size === size) &&
+      (color === undefined || item.color === color)
+        ? { ...item, quantity: Math.max(1, Math.min(20, Number(quantity) || 1)) }
+        : item
     );
     localStorage.setItem('cart', JSON.stringify(newCart));
     return { cart: newCart };
