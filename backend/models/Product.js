@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 
 const productSchema = new mongoose.Schema(
   {
+    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+    shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'SellerShop', index: true },
     name: {
       type: String,
       required: true,
