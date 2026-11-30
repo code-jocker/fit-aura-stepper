@@ -33,6 +33,8 @@ router.post('/', optionalAuth, async (req, res) => {
       return res.status(400).json({ message: 'Unsupported payment method. Choose MTN MoMo, Airtel Money, or cash on delivery.' });
     }
     const Product = require('../models/Product');
+    const MarketplaceSettings = require('../models/MarketplaceSettings');
+    const marketplaceSettings = await MarketplaceSettings.findOne({ key: 'default' }).lean();
     const formattedItems = [];
     const inventoryRequests = [];
     let subtotal = 0;
@@ -72,7 +74,11 @@ router.post('/', optionalAuth, async (req, res) => {
       });
     }
     const address = String(deliveryAddress);
-    const deliveryFee = /kigali/i.test(address) ? 0 : 5000;
+    const freeAreas = Array.isArray(marketplaceSettings?.freeDeliveryAreas) ? marketplaceSettings.freeDeliveryAreas : ['Kigali'];
+    const deliveryFeeBase = Math.max(0, Number(marketplaceSettings?.deliveryFeeRwf ?? 5000));
+    const freeThreshold = Math.max(0, Number(marketplaceSettings?.freeDeliveryThresholdRwf ?? 50000));
+    const qualifiesFreeDelivery = freeAreas.some(area => area && address.toLowerCase().includes(String(area).toLowerCase())) || (freeThreshold > 0 && subtotal >= freeThreshold);
+    const deliveryFee = qualifiesFreeDelivery ? 0 : deliveryFeeBase;
     let discount = 0;
     let promotion = null;
     const normalizedCoupon = couponCode ? String(couponCode).trim().toUpperCase() : '';
@@ -136,8 +142,6 @@ router.post('/', optionalAuth, async (req, res) => {
       }
       return groups;
     }, new Map());
-    const MarketplaceSettings = require('../models/MarketplaceSettings');
-    const marketplaceSettings = await MarketplaceSettings.findOne({ key: 'default' }).lean();
     const commissionRate = Math.max(0, Math.min(50, Number(marketplaceSettings?.commissionPercent ?? 10)));
     const sellerOrders = Array.from(sellerOrderMap.values());
     for (const group of sellerOrders) {
