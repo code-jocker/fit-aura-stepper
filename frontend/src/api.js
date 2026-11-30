@@ -90,6 +90,14 @@ export const userService = {
     api.delete(`/user/cart/${itemId}`),
 };
 
+export const returnService = {
+  create: (data) => api.post('/returns', data),
+  mine: () => api.get('/returns/my'),
+  adminAll: () => api.get('/returns/admin'),
+  decide: (id, decision, note) => api.put(`/returns/${id}/decision`, { decision, note }),
+  markRefunded: (id, reference) => api.put(`/returns/${id}/mark-refunded`, { reference })
+};
+
 export const orderService = {
   create: (orderData) => 
     api.post('/orders', orderData),
