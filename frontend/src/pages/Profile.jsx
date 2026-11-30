@@ -12,6 +12,7 @@ export default function Profile() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showLogout, setShowLogout] = useState(false);
+  const [orderNotice, setOrderNotice] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -43,6 +44,18 @@ export default function Profile() {
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const cancelOrder = async (orderId) => {
+    if (!window.confirm('Cancel this pending order? Inventory will be returned to stock.')) return;
+    try {
+      const token = localStorage.getItem('token');
+      await axios.post(`${API_URL}/orders/${orderId}/cancel`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      setOrderNotice('Order cancelled successfully.');
+      await fetchUserData();
+    } catch (error) {
+      setOrderNotice(error.response?.data?.message || 'Could not cancel order.');
     }
   };
 
@@ -170,11 +183,12 @@ export default function Profile() {
             </div>
           ) : (
             <div className="space-y-4">
+              {orderNotice && <div className="rounded-xl bg-amber-50 text-amber-800 p-3 mb-3">{orderNotice}</div>}
               {orders.map(order => (
                 <div key={order._id} className="border rounded-lg p-4 hover:shadow-md transition">
                   <div className="flex justify-between items-start mb-3">
                     <div>
-                      <p className="font-semibold">Order #{order._id.slice(-6).toUpperCase()}</p>
+                      <p className="font-semibold">Order #{order.orderNumber || order._id.slice(-6).toUpperCase()}</p>
                       <p className="text-sm text-gray-600">
                         {new Date(order.createdAt).toLocaleDateString()}
                       </p>
@@ -208,7 +222,7 @@ export default function Profile() {
                     <div>
                       <p className="text-sm text-gray-600">Total</p>
                       <p className="text-xl font-bold">
-                        {order.totalPrice?.toLocaleString()} RWF
+                        {Number(order.total || order.totalPrice || 0).toLocaleString()} RWF
                       </p>
                     </div>
                     <Link
@@ -217,6 +231,7 @@ export default function Profile() {
                     >
                       View Details
                     </Link>
+                    {order.status === 'pending' && order.paymentStatus === 'pending' && <button onClick={() => cancelOrder(order._id)} className="text-sm px-4 py-2 rounded-lg bg-red-50 text-red-700 font-bold">Cancel order</button>}
                   </div>
                 </div>
               ))}
