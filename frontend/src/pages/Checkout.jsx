@@ -26,7 +26,7 @@ export default function Checkout() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [discount, setDiscount] = useState(0);
   const [couponLoading, setCouponLoading] = useState(false);
-  const [couponError, setCouponError] = useState('');
+  const [couponError, setCouponError] = useState('');\n  const [manualOrder, setManualOrder] = useState(null);\n  const [paymentConfig, setPaymentConfig] = useState(null);\n  const [transactionReference, setTransactionReference] = useState('');\n  const [paymentNote, setPaymentNote] = useState('');\n  const [reportingPayment, setReportingPayment] = useState(false);\n  const [paymentReportMessage, setPaymentReportMessage] = useState('');
 
   const validateRwandaPhone = (phone) => {
     // Basic Rwanda phone validation: starts with 078, 079, 072, 073 and is 10 digits
@@ -117,85 +117,45 @@ export default function Checkout() {
       return;
     }
 
-    // MANDATORY: Check if location is captured
-    if (!location) {
-      alert('⚠️ Location capture is required! Please click the "📍 Auto-Locate" button to pin your exact delivery address before completing purchase.');
-      // Scroll to the location button
-      const locBtn = document.querySelector('button[onClick*="handleGetLocation"]');
-      if (locBtn) locBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-
     setLoading(true);
     setPaymentStep('processing');
 
     try {
       const formattedPhone = formatPhone(formData.phone);
 
-      // Create order first
+      // Server recalculates item prices, stock availability, delivery and total.
       const orderData = {
         customerName: formData.fullName,
         email: formData.email,
         phone: formattedPhone,
         items: cart.map(item => ({
           productId: item.productId,
-          name: item.name,
           quantity: item.quantity,
-          price: item.salePrice || item.price,
           size: item.size || 'N/A',
-          color: item.color || 'N/A',
-          image: item.images?.[0]
+          color: item.color || 'N/A'
         })),
         deliveryAddress: `${formData.address}, ${formData.city}`,
-        city: formData.city,
-        location: location,
+        location,
         paymentMethod: formData.paymentMethod,
-        subtotal: subtotal,
-        deliveryFee: deliveryFee,
-        discount: discount,
-        couponCode: appliedCoupon?.code,
-        total: total,
-        notes: formData.notes,
-        status: 'pending',
-        paymentStatus: 'pending', // Always pending initially for online payments
+        notes: formData.notes
       };
-
-      console.log('Sending order data:', orderData);
       const orderResponse = await orderService.create(orderData);
-      const orderId = orderResponse.data._id;
+      const order = orderResponse.data;
+      if (!order?._id) throw new Error('Order creation failed');
 
-      if (!orderId) {
-        throw new Error('Order creation failed');
+      if (formData.paymentMethod === 'momo' || formData.paymentMethod === 'airtel') {
+        const configResponse = await paymentService.getManualConfig();
+        setPaymentConfig(configResponse.data);
+        setManualOrder(order);
+        setPaymentStep('manual');
+        clearCart();
+        return;
       }
 
-      // Handle Online Payment with Flutterwave
-      if (formData.paymentMethod === 'momo' || formData.paymentMethod === 'airtel' || formData.paymentMethod === 'card') {
-        const paymentData = {
-          orderId: orderId,
-          amount: total,
-          email: formData.email,
-          phone: formattedPhone,
-          name: formData.fullName
-        };
-
-        const paymentResponse = await paymentService.initiateFlutterwave(paymentData);
-        
-        if (paymentResponse.data.status === 'success' && paymentResponse.data.link) {
-          // Clear cart before redirecting
-          clearCart();
-          // Redirect to Flutterwave checkout
-          window.location.href = paymentResponse.data.link;
-          return;
-        } else {
-          throw new Error('Failed to initialize payment gateway');
-        }
-      }
-
-      // If Cash on Delivery
       setPaymentStep('success');
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      await new Promise(resolve => setTimeout(resolve, 900));
       clearCart();
-      navigate(`/order-confirmation/${orderId}`);
+      navigate(`/order-confirmation/${order._id}`);
     } catch (error) {
       console.error('Checkout error:', error);
       alert('We encountered an issue processing your order. Please check your connection or try again. If the problem persists, contact our support.');
@@ -241,6 +201,42 @@ export default function Checkout() {
               </>
             )}
 
+            {paymentStep === 'manual' && manualOrder && (
+              <div className="text-left space-y-4">
+                <h3 className="text-2xl font-black uppercase">Pay by Mobile Money</h3>
+                <p className="text-sm text-gray-600">Order #{String(manualOrder._id).slice(-8)} · <strong>{Number(manualOrder.total).toLocaleString()} RWF</strong></p>
+                {paymentConfig?.providers?.[manualOrder.paymentMethod]?.merchantNumber ? (
+                  <div className="rounded-xl bg-gray-50 p-4">
+                    <p className="text-xs font-bold uppercase">{paymentConfig.providers[manualOrder.paymentMethod].name}</p>
+                    <p className="text-xl font-black">{paymentConfig.providers[manualOrder.paymentMethod].merchantNumber}</p>
+                    <p className="text-sm text-gray-600">Send the exact total and use the order number as payment reference if requested.</p>
+                  </div>
+                ) : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Shop merchant account for this provider is not configured. Contact the shop before transferring money.</p>}
+                {paymentConfig?.providers?.[manualOrder.paymentMethod]?.ussdDial && (
+                  <a href={`tel:${paymentConfig.providers[manualOrder.paymentMethod].ussdDial.replace(/#/g, '%23')}`} className="block text-center bg-amber-500 text-black rounded-xl py-4 font-black uppercase text-sm">Open Mobile Money USSD</a>
+                )}
+                <p className="text-xs text-gray-500">The link may open your phone dialer. Confirm the carrier prompt yourself. Never share your Mobile Money PIN. This website cannot automatically complete or verify USSD payment.</p>
+                <form onSubmit={async (ev) => {
+                  ev.preventDefault();
+                  setReportingPayment(true);
+                  setPaymentReportMessage('');
+                  try {
+                    const result = await paymentService.reportManual({ orderId: manualOrder._id, transactionId: transactionReference.trim(), note: paymentNote.trim() });
+                    setPaymentReportMessage(result.data.message);
+                  } catch (err) {
+                    setPaymentReportMessage(err.response?.data?.message || 'Could not submit transaction reference.');
+                  } finally {
+                    setReportingPayment(false);
+                  }
+                }} className="space-y-3">
+                  <input value={transactionReference} onChange={e => setTransactionReference(e.target.value)} required minLength={4} maxLength={120} placeholder="Mobile Money transaction reference" className="w-full border rounded-xl px-4 py-3 text-sm" />
+                  <textarea value={paymentNote} onChange={e => setPaymentNote(e.target.value)} maxLength={1000} placeholder="Optional payment note" className="w-full border rounded-xl px-4 py-3 text-sm" />
+                  <button disabled={reportingPayment} className="w-full bg-black text-white rounded-xl py-4 font-black uppercase text-sm disabled:opacity-50">{reportingPayment ? 'Submitting...' : 'I have paid — submit reference'}</button>
+                </form>
+                {paymentReportMessage && <p className="text-sm text-green-700">{paymentReportMessage}</p>}
+                <button type="button" onClick={() => navigate(`/order-confirmation/${manualOrder._id}`)} className="w-full border rounded-xl py-3 text-xs font-bold uppercase">Continue to order details</button>
+              </div>
+            )}
             {paymentStep === 'success' && (
               <>
                 <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mx-auto scale-110">
@@ -281,7 +277,7 @@ export default function Checkout() {
                   {[
                     { id: 'momo', label: 'MTN MoMo', icon: '💳', color: 'bg-amber-400' },
                     { id: 'airtel', label: 'Airtel Money', icon: '📱', color: 'bg-red-500' },
-                    { id: 'card', label: 'Card / Others', icon: '🌐', color: 'bg-blue-600' },
+                    
                     { id: 'cash', label: 'Cash on Delivery', icon: '💵', color: 'bg-green-500' }
                   ].map((method) => (
                     <button
