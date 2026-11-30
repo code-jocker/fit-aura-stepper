@@ -26,12 +26,13 @@ router.post('/apply', auth, async (req, res) => {
     const { name, slug, description, contactEmail, phone, address } = req.body || {};
     if (!name || !contactEmail || !phone || !address) return res.status(400).json({ message: 'Shop name, contact email, phone and address are required' });
     const existing = await SellerShop.findOne({ ownerId: req.user.id });
-    if (existing) return res.status(409).json({ message: 'You already have a shop application', shop: existing });
+    if (existing && existing.status !== 'rejected') return res.status(409).json({ message: 'You already have a shop application', shop: existing });
     const normalizedSlug = slugify(slug || name);
     if (normalizedSlug.length < 3) return res.status(400).json({ message: 'Shop URL must contain at least 3 characters' });
     if (await SellerShop.findOne({ slug: normalizedSlug })) return res.status(409).json({ message: 'This shop URL is already taken' });
-    const shop = await SellerShop.create({ ownerId: req.user.id, name: name.trim(), slug: normalizedSlug, description, contactEmail, phone, address, status: 'pending' });
-    res.status(201).json({ shop, message: 'Application submitted. A marketplace administrator must approve your shop.' });
+    const shop = existing ? Object.assign(existing, { name: name.trim(), slug: normalizedSlug, description, contactEmail, phone, address, status: 'pending', reviewNote: undefined, updatedAt: new Date() }) : await SellerShop.create({ ownerId: req.user.id, name: name.trim(), slug: normalizedSlug, description, contactEmail, phone, address, status: 'pending' });
+    await shop.save();
+    res.status(existing ? 200 : 201).json({ shop, message: 'Application submitted. A marketplace administrator must approve your shop.' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
