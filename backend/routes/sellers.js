@@ -172,7 +172,7 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   fulfillment.status = req.body.status;
   fulfillment.updatedAt = new Date();
   const states = order.sellerOrders.map(group => group.status);
-  if (states.length && states.every(status => status === 'delivered')) order.status = 'delivered';
+  if (states.length && states.every(status => status === 'delivered')) { order.status = 'delivered'; order.deliveredAt = new Date(); }
   else if (states.length && states.every(status => status === 'cancelled')) order.status = 'cancelled';
   else if (states.length && states.every(status => ['shipped','delivered','cancelled'].includes(status)) && states.some(status => status === 'shipped' || status === 'delivered')) order.status = 'shipped';
   else if (states.length && states.every(status => ['confirmed','shipped','delivered','cancelled'].includes(status)) && states.some(status => ['confirmed','shipped','delivered'].includes(status))) order.status = 'confirmed';
