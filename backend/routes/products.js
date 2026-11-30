@@ -145,6 +145,9 @@ router.get('/', (req, res, next) => {
     const { category, sale, featured, isNew, comingSoon, limit = 10, sort = '-createdAt', search } = req.query;
     
     let filter = { isPublished: true };
+    const SellerShop = require('../models/SellerShop');
+    const approvedShopIds = await SellerShop.find({ status: 'approved' }).distinct('_id');
+    filter.$and = [{ $or: [{ shopId: { $exists: false } }, { shopId: null }, { shopId: { $in: approvedShopIds } }] }];
     if (comingSoon === 'true') {
       filter = { isPublished: false };
     } else if (req.query.adminView === 'true') {
@@ -203,8 +206,11 @@ router.get('/', (req, res, next) => {
 router.get('/:id', async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    if (product.shopId) {
+      const SellerShop = require('../models/SellerShop');
+      const shop = await SellerShop.findOne({ _id: product.shopId, status: 'approved' });
+      if (!shop || !product.isPublished || product.marketplaceReviewStatus !== 'approved') return res.status(404).json({ message: 'Product not found' });
     }
     res.json(product);
   } catch (error) {
