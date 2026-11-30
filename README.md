@@ -117,3 +117,8 @@ Free delivery available in Kigali, Rwanda.
 ## License
 
 MIT License - 2026 MBABAZI CLOSET
+
+
+## Multi-vendor marketplace
+
+Seller onboarding, 30-day trial subscriptions, shop storefronts, seller product moderation, seller fulfillment, commission settlement, manual payouts, and return/refund workflows are documented in [MARKETPLACE_SELLERS.md](./MARKETPLACE_SELLERS.md).
