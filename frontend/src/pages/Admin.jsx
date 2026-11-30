@@ -1195,8 +1195,6 @@ export default function Admin() {
   const handleAssignDelivery = async (orderId, deliveryPersonId) => {
     try {
       const token = localStorage.getItem('token');
-      const order = orders.find(o => o._id === orderId);
-      
       await axios.put(`${API_URL}/orders/${orderId}`, {
         deliveryPerson: deliveryPersonId,
         assignedAt: new Date()

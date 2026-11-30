@@ -265,11 +265,9 @@ router.post('/:orderId/cancel', optionalAuth, async (req, res) => {
     const Product = require('../models/Product');
     for (const item of cancelled.items) {
       if (!item.productId) continue;
-      if (item.size && item.size !== 'N/A') {
-        const variantResult = await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
-        if (!variantResult.modifiedCount) await Product.updateOne({ _id: item.productId, variants: { $size: 0 } }, { $inc: { stock: item.quantity } });
-      } else {
-        await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
+      const variantResult = await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size || 'N/A', color: item.color || 'N/A' } } }, { $inc: { 'variants.$.stock': item.quantity } });
+      if (!variantResult.modifiedCount) {
+        await Product.updateOne({ _id: item.productId, $or: [{ variants: { $exists: false } }, { variants: { $size: 0 } }] }, { $inc: { stock: item.quantity } });
       }
     }
     const result = cancelled.toObject(); delete result.trackingTokenHash;
@@ -313,11 +311,9 @@ router.post('/:orderId/cancel', adminAuth, async (req, res) => {
     const Product = require('../models/Product');
     for (const item of order.items) {
       if (!item.productId) continue;
-      if (item.size && item.size !== 'N/A') {
-        const restored = await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
-        if (!restored.modifiedCount) await Product.updateOne({ _id: item.productId, variants: { $size: 0 } }, { $inc: { stock: item.quantity } });
-      } else {
-        await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
+      const variantResult = await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size || 'N/A', color: item.color || 'N/A' } } }, { $inc: { 'variants.$.stock': item.quantity } });
+      if (!variantResult.modifiedCount) {
+        await Product.updateOne({ _id: item.productId, $or: [{ variants: { $exists: false } }, { variants: { $size: 0 } }] }, { $inc: { stock: item.quantity } });
       }
     }
     const safeOrder = order.toObject(); delete safeOrder.trackingTokenHash;
