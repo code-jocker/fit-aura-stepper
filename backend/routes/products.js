@@ -147,7 +147,7 @@ router.get('/', (req, res, next) => {
     let filter = { isPublished: true };
     const SellerShop = require('../models/SellerShop');
     const approvedShopIds = await SellerShop.find({ status: 'approved' }).distinct('_id');
-    filter.$and = [{ $or: [{ shopId: { $exists: false } }, { shopId: null }, { $and: [{ shopId: { $in: approvedShopIds } }, { marketplaceReviewStatus: 'approved' }] }] }];
+    filter.$and = [{ $or: [{ shopId: { $exists: false } }, { shopId: null }, { shopId: { $in: approvedShopIds } }] }];
     if (comingSoon === 'true') {
       filter = { isPublished: false };
     } else if (req.query.adminView === 'true') {
@@ -155,25 +155,25 @@ router.get('/', (req, res, next) => {
     }
 
     if (category) filter.category = category;
+    if (!comingSoon && req.query.adminView !== 'true') filter.$and.push({ $or: [{ shopId: { $exists: false } }, { shopId: null }, { marketplaceReviewStatus: 'approved' }] });
     if (sale) filter.isSale = true;
     if (featured) filter.isFeatured = true;
     if (isNew) filter.isNew = true;
     
     if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { brand: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ];
+      const escapedSearch = String(search).slice(0, 80).replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+      filter.$and.push({ $or: [
+        { name: { $regex: escapedSearch, $options: 'i' } },
+        { brand: { $regex: escapedSearch, $options: 'i' } },
+        { category: { $regex: escapedSearch, $options: 'i' } },
+        { description: { $regex: escapedSearch, $options: 'i' } }
+      ] });
     }
     
-    const limitValue = limit === 'all' ? 0 : parseInt(limit);
-    
-    const products = await Product.find(filter)
-      .limit(limitValue)
-      .sort(sort)
-      .populate('shopId', 'name slug');
+    const limitValue = limit === 'all' && req.query.adminView === 'true' ? 0 : Math.max(1, Math.min(100, Number.parseInt(limit, 10) || 20));
+    const allowedSorts = ['-createdAt', 'createdAt', 'price', '-price', 'name', '-name', '-rating', 'rating'];
+    const safeSort = allowedSorts.includes(sort) ? sort : '-createdAt';
+    const products = await Product.find(filter).limit(limitValue).sort(safeSort).lean();
     
     res.json(products);
   } catch (error) {
@@ -206,7 +206,7 @@ router.get('/', (req, res, next) => {
 // Get single product
 router.get('/:id', async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id).populate('shopId', 'name slug');
+    const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: 'Product not found' });
     if (product.shopId) {
       const SellerShop = require('../models/SellerShop');

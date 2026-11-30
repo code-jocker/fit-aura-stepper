@@ -242,7 +242,7 @@ export default function Checkout() {
                   setReportingPayment(true);
                   setPaymentReportMessage('');
                   try {
-                    const result = await paymentService.reportManual({ orderId: manualOrder._id, transactionId: transactionReference.trim(), note: paymentNote.trim() });
+                    const result = await paymentService.reportManual({ orderId: manualOrder._id, trackingToken: manualOrder.trackingToken, transactionId: transactionReference.trim(), note: paymentNote.trim() });
                     setPaymentReportMessage(result.data.message);
                   } catch (err) {
                     setPaymentReportMessage(err.response?.data?.message || 'Could not submit transaction reference.');

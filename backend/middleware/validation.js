@@ -154,8 +154,8 @@ const validateCart = (req, res, next) => {
 
 const validateOrderUpdate = (req, res, next) => {
   const schema = Joi.object({
-    status: Joi.string().valid('pending', 'shipped', 'delivered', 'cancelled').optional(),
-    paymentStatus: Joi.string().valid('pending', 'completed', 'failed').optional(),
+    status: Joi.string().valid('pending', 'confirmed', 'shipped', 'delivered').optional(),
+    paymentStatus: Joi.string().valid('pending', 'failed').optional(),
     deliveryAddress: Joi.string().optional(),
     phone: Joi.string().optional(),
     notes: Joi.string().allow('', null).optional(),
