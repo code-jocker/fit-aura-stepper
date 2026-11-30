@@ -105,6 +105,7 @@ router.post('/', optionalAuth, async (req, res) => {
       return groups;
     }, new Map()).values());
     const order = new Order({
+      orderNumber: `MC-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
       userId: req.user ? req.user.id : undefined,
       trackingTokenHash: guestTrackingToken ? crypto.createHash('sha256').update(guestTrackingToken).digest('hex') : undefined,
       customerName: String(customerName).trim(),
