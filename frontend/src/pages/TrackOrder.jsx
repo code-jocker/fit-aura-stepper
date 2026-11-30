@@ -102,7 +102,7 @@ export default function TrackOrder() {
                   <div className="flex justify-between items-start mb-6">
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Order</p>
-                      <h2 className="text-xl font-black uppercase">#{orderStatus._id.slice(-8)}</h2>
+                      <h2 className="text-xl font-black uppercase">#{orderStatus.orderNumber || orderStatus._id.slice(-8)}</h2>
                     </div>
                     <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${
                       orderStatus.status === 'delivered' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
@@ -133,6 +133,7 @@ export default function TrackOrder() {
                   </div>
                 </div>
 
+                {orderStatus.sellerOrders?.length > 0 && <div className="bg-white rounded-[2rem] shadow-xl p-6 border border-gray-100 mb-6"><h3 className="text-xs font-black uppercase tracking-widest mb-4">Seller fulfillment</h3><div className="space-y-3">{orderStatus.sellerOrders.map((group,idx)=><div key={idx} className="border-b pb-3"><p className="font-bold text-sm">Shop {idx+1}: {group.status}</p>{group.trackingNumber&&<p className="text-xs text-gray-500 mt-1">Carrier tracking: {group.trackingNumber}</p>}</div>)}</div></div>}
                 <div className="bg-black text-white rounded-[2rem] shadow-xl p-8">
                   <h3 className="text-xs font-black uppercase tracking-widest mb-4 flex items-center gap-2">
                     <span className="text-amber-500">✨</span> Items in Package
@@ -140,7 +141,7 @@ export default function TrackOrder() {
                   <div className="space-y-3">
                     {orderStatus.items.map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center text-[10px] font-bold uppercase tracking-widest border-b border-white/10 pb-2">
-                        <span>{item.quantity}x Product</span>
+                        <span>{item.quantity}x {item.name || 'Product'}</span>
                         <span className="text-gray-400">{item.size}</span>
                       </div>
                     ))}
