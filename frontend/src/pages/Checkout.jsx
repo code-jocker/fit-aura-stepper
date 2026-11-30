@@ -230,7 +230,7 @@ export default function Checkout() {
                   </div>
                 ) : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Shop merchant account for this provider is not configured. Contact the shop before transferring money.</p>}
                 {paymentConfig?.providers?.[manualOrder.paymentMethod]?.ussdDial && (
-                  <a href={`tel:${paymentConfig.providers[manualOrder.paymentMethod].ussdDial.replace(/#/g, '%23')}`} className="block text-center bg-amber-500 text-black rounded-xl py-4 font-black uppercase text-sm">Open Mobile Money USSD</a>
+                  <a href={`tel:${String(paymentConfig.providers[manualOrder.paymentMethod].ussdDial).replace(/\\{amount\\}/g, String(Math.round(Number(manualOrder.total)))).replace(/\\{phone\\}/g, formatPhone(formData.phone)).replace(/\\{orderId\\}/g, String(manualOrder._id)).replace(/\\{merchant\\}/g, String(paymentConfig.providers[manualOrder.paymentMethod].merchantNumber || '')).replace(/#/g, '%23')}`} className="block text-center bg-amber-500 text-black rounded-xl py-4 font-black uppercase text-sm">Open Mobile Money USSD</a>
                 )}
                 <p className="text-xs text-gray-500">The link may open your phone dialer. Confirm the carrier prompt yourself. Never share your Mobile Money PIN. This website cannot automatically complete or verify USSD payment.</p>
                 <form onSubmit={async (ev) => {
