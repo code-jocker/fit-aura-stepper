@@ -262,6 +262,7 @@ export default function ProductDetail() {
               <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight mb-4 leading-tight">
                 {product.name}
               </h1>
+              {product.shopId?.slug && <Link to={`/shop/${product.shopId.slug}`} className="inline-block text-sm font-bold text-amber-700 mb-5">Sold by {product.shopId.name} · Visit shop ↗</Link>}
               <div className="flex items-center gap-4 mb-6">
                 <div className="flex items-center text-amber-500 font-bold">
                   {'★'.repeat(Math.round(product.rating || 5))}
