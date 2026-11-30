@@ -426,7 +426,7 @@ export default function Checkout() {
               
               <div className="space-y-6 mb-8 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar relative z-10">
                 {cart.map((item) => (
-                  <div key={`${item.productId}-${item.size}`} className="flex gap-4">
+                  <div key={`${item.productId}-${item.size}-${item.color}`} className="flex gap-4">
                     <div className="w-16 h-16 bg-white/10 rounded-2xl overflow-hidden flex-shrink-0 border border-white/10">
                       <img src={item.images?.[0]} alt={item.name} className="w-full h-full object-cover" />
                     </div>
