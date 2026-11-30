@@ -18,7 +18,7 @@ const slugify = value => String(value || '').toLowerCase().trim().replace(/[^a-z
 
 router.get('/plans', async (req, res) => {
   const settings = await MarketplaceSettings.findOne({ key: 'default' }).lean();
-  res.json({ trialDays: 30, plans: Object.values(PLANS), payment: { provider: settings?.sellerSubscriptionProvider || 'Both', merchantNumber: settings?.sellerSubscriptionMerchant || '', instructions: settings?.sellerSubscriptionInstructions || 'Contact marketplace support for the subscription payment account.' }, note: 'New approved shops receive a 30-day trial. Subscription payment is manually verified until an online billing provider is configured.' });
+  res.json({ trialDays: 30, plans: Object.values(PLANS), commissionPercent: settings?.commissionPercent ?? 10, payment: { provider: settings?.sellerSubscriptionProvider || 'Both', merchantNumber: settings?.sellerSubscriptionMerchant || '', instructions: settings?.sellerSubscriptionInstructions || 'Contact marketplace support for the subscription payment account.' }, note: 'New approved shops receive a 30-day trial. Subscription payment is manually verified until an online billing provider is configured.' });
 });
 
 router.post('/apply', auth, async (req, res) => {
