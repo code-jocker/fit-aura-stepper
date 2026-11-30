@@ -224,6 +224,38 @@ router.get('/assigned', auth, async (req, res) => {
 });
 
 // Get single order
+router.post('/:orderId/cancel', optionalAuth, async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.orderId).select('+trackingTokenHash');
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (order.userId) {
+      if (!req.user || String(order.userId) !== String(req.user.id)) return res.status(403).json({ message: 'Not authorized to cancel this order' });
+    } else {
+      const token = String(req.body.trackingToken || req.query.trackingToken || req.headers['x-order-tracking-token'] || '');
+      const hash = crypto.createHash('sha256').update(token).digest('hex');
+      if (!token || !order.trackingTokenHash || hash !== order.trackingTokenHash) return res.status(403).json({ message: 'Private tracking token required' });
+    }
+    if (order.status !== 'pending') return res.status(409).json({ message: 'Only pending orders can be cancelled. Contact support for other order statuses.' });
+    if (order.paymentStatus !== 'pending') return res.status(409).json({ message: 'A payment was reported or completed. Contact support to safely cancel and arrange any refund.' });
+    const Product = require('../models/Product');
+    for (const item of order.items) {
+      if (!item.productId) continue;
+      const product = await Product.findById(item.productId);
+      if (!product) continue;
+      if (product.variants && product.variants.length && item.size && item.size !== 'N/A') {
+        await Product.updateOne({ _id: item.productId, variants: { $elemMatch: { size: item.size, color: item.color } } }, { $inc: { 'variants.$.stock': item.quantity } });
+      } else {
+        await Product.updateOne({ _id: item.productId }, { $inc: { stock: item.quantity } });
+      }
+    }
+    order.status = 'cancelled'; order.updatedAt = new Date();
+    order.sellerOrders.forEach(group => { group.status = 'cancelled'; group.updatedAt = new Date(); });
+    await order.save();
+    const result = order.toObject(); delete result.trackingTokenHash;
+    res.json({ message: 'Order cancelled and inventory restored', order: result });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
 router.get('/:orderId', optionalAuth, async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId).select('+trackingTokenHash');
