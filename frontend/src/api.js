@@ -121,3 +121,28 @@ export const promotionService = {
 };
 
 export default api;
+
+
+export const sellerService = {
+  plans: () => api.get('/sellers/plans'),
+  apply: (data) => api.post('/sellers/apply', data),
+  me: () => api.get('/sellers/me'),
+  updateShop: (data) => api.put('/sellers/me', data),
+  dashboard: () => api.get('/sellers/dashboard'),
+  products: () => api.get('/sellers/products'),
+  createProduct: (data) => api.post('/sellers/products', data),
+  updateProduct: (id, data) => api.put(`/sellers/products/${id}`, data),
+  deleteProduct: (id) => api.delete(`/sellers/products/${id}`),
+  submitProduct: (id) => api.post(`/sellers/products/${id}/submit-review`),
+  orders: () => api.get('/sellers/orders'),
+  updateOrder: (id, status) => api.put(`/sellers/orders/${id}/status`, { status }),
+  reportSubscriptionPayment: (data) => api.post('/sellers/subscription/report-payment', data),
+  adminApplications: () => api.get('/sellers/admin/applications'),
+  approveShop: (id, note) => api.put(`/sellers/admin/${id}/approve`, { note }),
+  rejectShop: (id, note) => api.put(`/sellers/admin/${id}/reject`, { note }),
+  pendingSubscriptionPayments: () => api.get('/sellers/admin/subscriptions/pending'),
+  verifySubscription: (id) => api.put(`/sellers/admin/subscriptions/${id}/verify`),
+  pendingProducts: () => api.get('/sellers/admin/products/review'),
+  approveProduct: (id) => api.put(`/sellers/admin/products/${id}/approve`),
+  rejectProduct: (id) => api.put(`/sellers/admin/products/${id}/reject`)
+};
