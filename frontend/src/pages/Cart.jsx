@@ -105,7 +105,7 @@ export default function Cart() {
                       </button>
                       <span className="w-10 text-center font-black">{item.quantity}</span>
                       <button
-                        onClick={() => updateCartItem(item.productId, item.quantity + 1, item.size, item.color}
+                        onClick={() => updateCartItem(item.productId, item.quantity + 1, item.size, item.color)}
                         className="w-10 h-10 flex items-center justify-center font-bold hover:bg-white rounded-xl transition-all"
                       >
                         +
