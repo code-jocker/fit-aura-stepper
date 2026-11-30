@@ -49,21 +49,14 @@ const frontendBuildPath = path.resolve(__dirname, '..', 'frontend', 'build');
 console.log('Static assets path:', frontendBuildPath);
 
 if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(frontendBuildPath));
-
+  app.use(express.static(frontendBuildPath, { setHeaders(res, filePath) { const fileName = path.basename(filePath); if (fileName === 'index.html' || fileName === 'sw.js') res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate'); else if (filePath.includes(`${path.sep}static${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); } }));
   app.get('*', (req, res) => {
-    // Only handle non-API routes
-    if (!req.path.startsWith('/api')) {
-      const indexPath = path.join(frontendBuildPath, 'index.html');
-      // Explicitly allow indexing for the main pages
-      res.header('X-Robots-Tag', 'index, follow');
-      res.sendFile(indexPath, (err) => {
-        if (err) {
-          console.error('Error sending index.html:', err);
-          res.status(500).send('Frontend build not found. Please ensure the build command succeeded.');
-        }
-      });
-    }
+    if (req.path.startsWith('/api')) return res.status(404).json({ message: 'API endpoint not found' });
+    // Missing asset URLs must not receive index.html (which breaks JS parsing with token '<').
+    if (path.extname(req.path)) return res.status(404).type('text/plain').send('Asset not found');
+    const indexPath = path.join(frontendBuildPath, 'index.html');
+    res.header('X-Robots-Tag', 'index, follow');
+    res.sendFile(indexPath, (err) => { if (err) { console.error('Error sending index.html:', err); res.status(500).send('Frontend build not found. Please ensure the build command succeeded.'); } });
   });
 }
 
