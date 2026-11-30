@@ -125,6 +125,7 @@ export default api;
 
 export const sellerService = {
   plans: () => api.get('/sellers/plans'),
+  publicShop: (slug) => api.get(`/sellers/public/${slug}`),
   adminSettings: () => api.get('/sellers/admin/settings'),
   updateAdminSettings: (data) => api.put('/sellers/admin/settings', data),
   apply: (data) => api.post('/sellers/apply', data),
