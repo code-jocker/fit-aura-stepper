@@ -1163,26 +1163,32 @@ export default function Admin() {
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
     try {
       const token = localStorage.getItem('token');
-      await axios.put(`${API_URL}/orders/${orderId}`, { status: newStatus }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      if (newStatus === 'cancelled') {
+        await axios.post(`${API_URL}/orders/${orderId}/cancel`, {}, config);
+      } else {
+        await axios.put(`${API_URL}/orders/${orderId}`, { status: newStatus }, config);
+      }
       fetchOrdersData();
     } catch (err) {
       console.error('Update order error:', err);
-      alert('Failed to update order status');
+      alert(err.response?.data?.message || 'Failed to update order status');
     }
   };
 
   const handleUpdatePaymentStatus = async (orderId, newStatus) => {
     try {
       const token = localStorage.getItem('token');
-      await axios.put(`${API_URL}/orders/${orderId}`, { paymentStatus: newStatus }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      if (newStatus === 'completed') {
+        await axios.post(`${API_URL}/payments/manual/${orderId}/verify`, {}, config);
+      } else {
+        await axios.put(`${API_URL}/orders/${orderId}`, { paymentStatus: newStatus }, config);
+      }
       fetchOrdersData();
     } catch (err) {
       console.error('Update payment error:', err);
-      alert('Failed to update payment status');
+      alert(err.response?.data?.message || 'Failed to update payment status');
     }
   };
 
@@ -1191,16 +1197,14 @@ export default function Admin() {
       const token = localStorage.getItem('token');
       const order = orders.find(o => o._id === orderId);
       
-      await axios.put(`${API_URL}/orders/${orderId}`, { 
+      await axios.put(`${API_URL}/orders/${orderId}`, {
         deliveryPerson: deliveryPersonId,
-        assignedAt: new Date(),
-        // Ensure status updates to shipped when assigned if it was pending
-        status: order.status === 'pending' ? 'shipped' : order.status
+        assignedAt: new Date()
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       fetchOrdersData();
-      alert('Order assigned and status updated to shipped');
+      alert('Delivery staff assigned. Start shipment after payment verification.');
     } catch (err) {
       console.error('Assign delivery error:', err);
       alert('Failed to assign delivery staff');
@@ -1230,8 +1234,10 @@ export default function Admin() {
       const token = localStorage.getItem('token');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
-      await Promise.all(selectedOrders.map(id => 
-        axios.put(`${API_URL}/orders/${id}`, { status: newStatus }, config)
+      await Promise.all(selectedOrders.map(id =>
+        newStatus === 'cancelled'
+          ? axios.post(`${API_URL}/orders/${id}/cancel`, {}, config)
+          : axios.put(`${API_URL}/orders/${id}`, { status: newStatus }, config)
       ));
       
       setSelectedOrders([]);
@@ -2174,11 +2180,11 @@ export default function Admin() {
                                 <CheckCircle2 size={16} />
                               </button>
                             )}
-                            {order.paymentStatus !== 'completed' && (
-                              <button 
+                            {order.paymentMethod !== 'cash' && order.paymentStatus === 'reported' && order.transactionId && (
+                              <button
                                 onClick={() => handleUpdatePaymentStatus(order._id, 'completed')}
                                 className="p-2 hover:bg-blue-100 text-blue-600 rounded-lg transition-all"
-                                title="Mark Payment as Success"
+                                title={`Verify submitted transaction ${order.transactionId}`}
                               >
                                 <DollarSign size={16} />
                               </button>

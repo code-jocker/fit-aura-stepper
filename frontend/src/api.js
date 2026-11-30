@@ -99,17 +99,16 @@ export const returnService = {
 };
 
 export const orderService = {
-  create: (orderData) => 
-    api.post('/orders', orderData),
-  getAll: () => 
-    api.get('/orders'),
-  getById: (id, params) => 
-    api.get(`/orders/${id}`, { params }),
+  create: (orderData) => api.post('/orders', orderData),
+  getAll: () => api.get('/orders'),
+  getById: (id, params) => api.get(`/orders/${id}`, { params }),
+  cancel: (id, trackingToken) => api.post(`/orders/${id}/cancel`, { trackingToken }),
 };
 
 export const paymentService = {
   getManualConfig: () => api.get('/payments/manual/config'),
   reportManual: (data) => api.post('/payments/manual/report', data),
+  verifyManual: (orderId) => api.post(`/payments/manual/${orderId}/verify`),
 };
 
 export const subscriptionService = {
