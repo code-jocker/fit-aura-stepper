@@ -73,11 +73,11 @@ router.get('/dashboard', auth, requireSeller, async (req, res) => {
     const products = await Product.countDocuments({ shopId });
     const liveProducts = await Product.countDocuments({ shopId, isPublished: true, status: 'published' });
     const orderItems = await Order.aggregate([
-      { $unwind: '$items' },
-      { $match: { 'items.shopId': shopId } },
-      { $group: { _id: null, orderCount: { $addToSet: '$_id' }, units: { $sum: '$items.quantity' }, grossRwf: { $sum: { $multiply: ['$items.price', '$items.quantity'] } } } }
+      { $unwind: '$sellerOrders' },
+      { $match: { 'sellerOrders.shopId': shopId } },
+      { $group: { _id: null, orderCount: { $addToSet: '$_id' }, units: { $sum: '$items.quantity' }, grossRwf: { $sum: '$sellerOrders.grossRwf' }, commissionRwf: { $sum: '$sellerOrders.commissionRwf' }, sellerNetRwf: { $sum: '$sellerOrders.sellerNetRwf' }, pendingPayoutRwf: { $sum: { $cond: [{ $eq: ['$sellerOrders.payoutStatus', 'pending'] }, '$sellerOrders.sellerNetRwf', 0] } } } }
     ]);
-    res.json({ shop: req.sellerShop, subscription: req.sellerSubscription, products, liveProducts, orders: orderItems[0]?.orderCount?.length || 0, unitsSold: orderItems[0]?.units || 0, grossRwf: orderItems[0]?.grossRwf || 0 });
+    res.json({ shop: req.sellerShop, subscription: req.sellerSubscription, products, liveProducts, orders: orderItems[0]?.orderCount?.length || 0, unitsSold: orderItems[0]?.units || 0, grossRwf: orderItems[0]?.grossRwf || 0, commissionRwf: orderItems[0]?.commissionRwf || 0, sellerNetRwf: orderItems[0]?.sellerNetRwf || 0, pendingPayoutRwf: orderItems[0]?.pendingPayoutRwf || 0 });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
 
