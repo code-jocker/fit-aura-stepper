@@ -1,17 +1,19 @@
 import React from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { orderService } from '../api';
 
 export default function OrderConfirmation() {
   const { orderId } = useParams();
+  const [searchParams] = useSearchParams();
+  const trackingToken = searchParams.get('trackingToken') || '';
   const [order, setOrder] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
     const fetchOrder = async () => {
       try {
-        const res = await orderService.getById(orderId);
+        const res = await orderService.getById(orderId, trackingToken ? { trackingToken } : {});
         setOrder(res.data);
       } catch (err) {
         console.error('Error fetching order:', err);
@@ -20,7 +22,7 @@ export default function OrderConfirmation() {
       }
     };
     fetchOrder();
-  }, [orderId]);
+  }, [orderId, trackingToken]);
 
   if (loading) {
     return (
@@ -41,7 +43,8 @@ export default function OrderConfirmation() {
         <div className="text-6xl mb-6">✅</div>
         <h1 className="text-4xl font-bold mb-4">Order Confirmed!</h1>
         <p className="text-xl text-gray-600 mb-2">Thank you for your purchase</p>
-        <p className="text-lg text-gray-500 mb-8">Order ID: <span className="font-mono font-bold">{orderId}</span></p>
+        <p className="text-lg text-gray-500 mb-4">Order ID: <span className="font-mono font-bold">{orderId}</span></p>
+        {trackingToken && <div className="mb-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-left"><p className="text-xs font-black uppercase mb-1">Private guest tracking token — save this</p><p className="break-all font-mono text-sm">{trackingToken}</p><p className="mt-2 text-xs text-gray-600">This token protects your order details. Keep it private.</p></div>}
         
         {order?.transactionId && (
           <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-8 inline-block mx-auto">
