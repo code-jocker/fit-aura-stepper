@@ -278,7 +278,17 @@ const startServer = async () => {
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
     
-    connectDB().catch(err => {
+    connectDB().then(async () => {
+      if (process.env.SEED_DEMO_PRODUCTS === 'true') {
+        try {
+          const seedDemoProducts = require('./scripts/seed-demo-products');
+          const result = await seedDemoProducts(500);
+          console.log('Demo product seed completed:', result);
+        } catch (seedError) {
+          console.error('Demo product seed failed:', seedError.message);
+        }
+      }
+    }).catch(err => {
       console.error('Database connection error:', err.message);
     });
   });
