@@ -75,7 +75,7 @@ router.get('/dashboard', auth, requireSeller, async (req, res) => {
     const orderItems = await Order.aggregate([
       { $unwind: '$sellerOrders' },
       { $match: { 'sellerOrders.shopId': shopId } },
-      { $group: { _id: null, orderCount: { $addToSet: '$_id' }, units: { $sum: '$items.quantity' }, grossRwf: { $sum: '$sellerOrders.grossRwf' }, commissionRwf: { $sum: '$sellerOrders.commissionRwf' }, sellerNetRwf: { $sum: '$sellerOrders.sellerNetRwf' }, pendingPayoutRwf: { $sum: { $cond: [{ $eq: ['$sellerOrders.payoutStatus', 'pending'] }, '$sellerOrders.sellerNetRwf', 0] } } } }
+      { $group: { _id: null, orderCount: { $addToSet: '$_id' }, units: { $sum: '$sellerOrders.units' }, grossRwf: { $sum: { $cond: [{ $ne: ['$sellerOrders.status', 'cancelled'] }, '$sellerOrders.grossRwf', 0] } }, commissionRwf: { $sum: { $cond: [{ $ne: ['$sellerOrders.status', 'cancelled'] }, '$sellerOrders.commissionRwf', 0] } }, sellerNetRwf: { $sum: { $cond: [{ $ne: ['$sellerOrders.status', 'cancelled'] }, '$sellerOrders.sellerNetRwf', 0] } }, pendingPayoutRwf: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'delivered'] }, { $eq: ['$paymentStatus', 'completed'] }, { $eq: ['$sellerOrders.payoutStatus', 'pending'] }] }, '$sellerOrders.sellerNetRwf', 0] } } } }
     ]);
     res.json({ shop: req.sellerShop, subscription: req.sellerSubscription, products, liveProducts, orders: orderItems[0]?.orderCount?.length || 0, unitsSold: orderItems[0]?.units || 0, grossRwf: orderItems[0]?.grossRwf || 0, commissionRwf: orderItems[0]?.commissionRwf || 0, sellerNetRwf: orderItems[0]?.sellerNetRwf || 0, pendingPayoutRwf: orderItems[0]?.pendingPayoutRwf || 0 });
   } catch (error) { res.status(500).json({ message: error.message }); }
@@ -148,8 +148,10 @@ router.get('/orders', auth, requireSeller, async (req, res) => {
 router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   const allowed = ['confirmed', 'shipped', 'delivered', 'cancelled'];
   if (!allowed.includes(req.body.status)) return res.status(400).json({ message: 'Invalid fulfillment status' });
+
   const order = await Order.findOne({ _id: req.params.orderId, 'sellerOrders.shopId': req.sellerShop._id });
   if (!order) return res.status(404).json({ message: 'Order not found for your shop' });
+  if (req.body.status === 'cancelled' && order.paymentStatus === 'completed') return res.status(409).json({ message: 'Paid order cancellations must be handled by marketplace support to process a refund.' });
   const fulfillment = order.sellerOrders.find(group => String(group.shopId) === String(req.sellerShop._id));
   if (!fulfillment) return res.status(404).json({ message: 'Shop fulfillment not found' });
   if (['delivered', 'cancelled'].includes(fulfillment.status)) return res.status(409).json({ message: 'This shop fulfillment is already closed' });
@@ -275,6 +277,30 @@ router.put('/admin/:shopId/reject', adminAuth, async (req, res) => {
   const shop = await SellerShop.findByIdAndUpdate(req.params.shopId, { status: 'rejected', reviewNote: String(req.body.note || 'Rejected'), updatedAt: new Date() }, { new: true });
   if (!shop) return res.status(404).json({ message: 'Shop not found' });
   res.json(shop);
+});
+
+router.get('/admin/payouts/pending', adminAuth, async (req, res) => {
+  const orders = await Order.find({ status: 'delivered', paymentStatus: 'completed', 'sellerOrders.payoutStatus': 'pending' }).populate('sellerOrders.shopId', 'name slug').sort('-deliveredAt').limit(300);
+  const payouts = [];
+  for (const order of orders) {
+    for (const group of order.sellerOrders) {
+      if (group.payoutStatus === 'pending' && group.status === 'delivered') payouts.push({ orderId: order._id, orderNumber: order.orderNumber, shop: group.shopId, sellerId: group.sellerId, grossRwf: group.grossRwf, commissionRwf: group.commissionRwf, sellerNetRwf: group.sellerNetRwf, payoutStatus: group.payoutStatus });
+    }
+  }
+  res.json(payouts);
+});
+
+router.put('/admin/orders/:orderId/shops/:shopId/payout', adminAuth, async (req, res) => {
+  const reference = String(req.body.reference || '').trim();
+  if (reference.length < 4 || reference.length > 120) return res.status(400).json({ message: 'Actual seller payout transaction reference is required' });
+  const order = await Order.findOne({ _id: req.params.orderId, status: 'delivered', paymentStatus: 'completed' });
+  if (!order) return res.status(404).json({ message: 'Delivered and paid order not found' });
+  const group = order.sellerOrders.find(item => String(item.shopId) === String(req.params.shopId));
+  if (!group || group.status !== 'delivered') return res.status(409).json({ message: 'Seller fulfillment is not delivered' });
+  if (group.payoutStatus === 'paid') return res.status(409).json({ message: 'Seller payout already recorded' });
+  group.payoutStatus = 'paid'; group.payoutReference = reference; group.payoutPaidAt = new Date(); order.updatedAt = new Date();
+  await order.save();
+  res.json({ message: 'Manual seller payout recorded. This endpoint does not transfer funds.', payout: group });
 });
 
 router.get('/admin/subscriptions/pending', adminAuth, async (req, res) => {
