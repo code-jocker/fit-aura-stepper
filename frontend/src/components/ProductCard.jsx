@@ -25,8 +25,9 @@ export default function ProductCard({ product, onQuickAdd }) {
     ? Math.round(((product.price - product.salePrice) / product.price) * 100)
     : 0;
 
-  const inStock = product.stock > 0;
-  const lowStock = product.stock > 0 && product.stock <= 5;
+  const availableStock = product.variants?.length ? product.variants.reduce((sum, variant) => sum + Math.max(0, Number(variant.stock) || 0), 0) : Math.max(0, Number(product.stock) || 0);
+  const inStock = availableStock > 0;
+  const lowStock = availableStock > 0 && availableStock <= 5;
 
   // Get image source with fallback
   const getImageSrc = () => {
@@ -103,9 +104,9 @@ export default function ProductCard({ product, onQuickAdd }) {
       {/* Content */}
       <div className="p-8 flex flex-col flex-grow">
         <div className="flex items-center justify-between mb-3">
-          <p className="text-[10px] text-amber-600 font-black uppercase tracking-[0.2em]">{product.brand || 'Premium'}</p>
+          <div><p className="text-[10px] text-amber-600 font-black uppercase tracking-[0.2em]">{product.brand || 'Premium'}</p>{product.shopId?.slug && <Link to={`/shop/${product.shopId.slug}`} className="block text-[9px] text-gray-400 font-bold mt-1 hover:text-amber-600">{product.shopId.name}</Link>}</div>
           {lowStock && product.isPublished && (
-            <span className="text-[9px] text-red-500 font-black uppercase tracking-widest animate-pulse">Only {product.stock} Left!</span>
+            <span className="text-[9px] text-red-500 font-black uppercase tracking-widest animate-pulse">Only {availableStock} Left!</span>
           )}
         </div>
         
