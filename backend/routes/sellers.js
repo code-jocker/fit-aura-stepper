@@ -176,6 +176,7 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
     }
   }
   fulfillment.status = req.body.status;
+  if (req.body.trackingNumber !== undefined) fulfillment.trackingNumber = String(req.body.trackingNumber).trim().slice(0,120);
   fulfillment.updatedAt = new Date();
   const states = order.sellerOrders.map(group => group.status);
   if (states.length && states.every(status => status === 'delivered')) order.status = 'delivered';
