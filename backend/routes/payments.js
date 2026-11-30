@@ -1,8 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const crypto = require('crypto');
 const Order = require('../models/Order');
-const { auth, adminAuth } = require('../middleware/auth');
+const { adminAuth } = require('../middleware/auth');
 
 const clean = value => typeof value === 'string' ? value.trim() : '';
 
