@@ -8,10 +8,10 @@ Set these backend environment variables in the actual hosting provider (not in f
 
 - `MTN_MERCHANT_NUMBER`: the shop's registered MTN MoMo merchant/pay number.
 - `AIRTEL_MERCHANT_NUMBER`: the shop's registered Airtel Money merchant/pay number.
-- `MTN_USSD_DIAL`: optional carrier-supported merchant payment dial string, only after confirming the exact code with MTN.
-- `AIRTEL_USSD_DIAL`: optional carrier-supported merchant payment dial string, only after confirming the exact code with Airtel.
+- `MTN_USSD_DIAL`: optional carrier-supported merchant payment dial string, only after confirming the exact code with MTN. You may use `{amount}`, `{phone}`, `{orderId}`, and `{merchant}` placeholders if the provider's merchant flow supports them.
+- `AIRTEL_USSD_DIAL`: optional carrier-supported merchant payment dial string, only after confirming the exact code with Airtel. You may use `{amount}`, `{phone}`, `{orderId}`, and `{merchant}` placeholders if the provider's merchant flow supports them.
 
-Do not copy a personal wallet number or invent a USSD string. USSD menus and merchant payment codes differ by account type and operator. The `tel:` link can only request that a supported device open its dialer; the customer must confirm the USSD session and enter their PIN. Desktop browsers may not support the link.
+Do not copy a personal wallet number or invent a USSD string. USSD menus and merchant payment codes differ by account type and operator. On a phone, checkout attempts to open the dialer after the customer submits the order. The `tel:` link can only request that a supported device open its dialer; the customer must confirm the USSD session and enter their PIN. Desktop browsers may not support the link.
 
 ## Payment lifecycle
 
