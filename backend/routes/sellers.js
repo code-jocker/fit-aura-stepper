@@ -119,6 +119,7 @@ router.put('/products/:id', auth, requireSeller, async (req, res) => {
     allowed.forEach(key => { if (req.body[key] !== undefined) product[key] = req.body[key]; });
     product.isPublished = false;
     product.status = 'draft';
+    product.marketplaceReviewStatus = 'rejected';
     await product.save();
     res.json(product);
   } catch (error) { res.status(400).json({ message: error.message }); }
@@ -151,7 +152,8 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
 
   const order = await Order.findOne({ _id: req.params.orderId, 'sellerOrders.shopId': req.sellerShop._id });
   if (!order) return res.status(404).json({ message: 'Order not found for your shop' });
-  if (req.body.status === 'cancelled' && order.paymentStatus === 'completed') return res.status(409).json({ message: 'Paid order cancellations must be handled by marketplace support to process a refund.' });
+  if (req.body.status === 'cancelled' && order.paymentStatus !== 'pending') return res.status(409).json({ message: 'Orders with a reported or completed payment must be handled by marketplace support for safe cancellation/refund.' });
+  if (req.body.status === 'confirmed' && ['momo','airtel'].includes(order.paymentMethod) && order.paymentStatus !== 'completed') return res.status(409).json({ message: 'Verify Mobile Money payment before confirming fulfillment.' });
   const fulfillment = order.sellerOrders.find(group => String(group.shopId) === String(req.sellerShop._id));
   if (!fulfillment) return res.status(404).json({ message: 'Shop fulfillment not found' });
   if (['delivered', 'cancelled'].includes(fulfillment.status)) return res.status(409).json({ message: 'This shop fulfillment is already closed' });
