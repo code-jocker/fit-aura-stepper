@@ -36,7 +36,16 @@ const orderSchema = new mongoose.Schema({
     itemIndexes: [Number],
     status: { type: String, enum: ['pending','confirmed','shipped','delivered','cancelled'], default: 'pending' },
     trackingNumber: String,
-    updatedAt: Date
+    updatedAt: Date,
+    grossRwf: { type: Number, default: 0 },
+    discountRwf: { type: Number, default: 0 },
+    subtotalRwf: { type: Number, default: 0 },
+    commissionPercent: { type: Number, default: 10 },
+    commissionRwf: { type: Number, default: 0 },
+    sellerNetRwf: { type: Number, default: 0 },
+    payoutStatus: { type: String, enum: ['pending','paid'], default: 'pending' },
+    payoutReference: String,
+    payoutPaidAt: Date
   }],
   subtotal: {
     type: Number,
