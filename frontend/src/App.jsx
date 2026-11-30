@@ -30,6 +30,7 @@ import Contact from './pages/Contact';
 import TrackOrder from './pages/TrackOrder';
 import SellerDashboard from './pages/SellerDashboard';
 import SellerAdmin from './pages/SellerAdmin';
+import ShopPage from './pages/ShopPage';
 import Returns from './pages/Returns';
 import Shipping from './pages/Shipping';
 import SizeGuide from './pages/SizeGuide';
@@ -204,6 +205,7 @@ function App() {
               />
               <Route path="/order-confirmation/:orderId" element={<OrderConfirmation />} />
               <Route path="/seller/dashboard" element={<ProtectedRoute><SellerDashboard /></ProtectedRoute>} />
+              <Route path="/shop/:slug" element={<ShopPage />} />
               <Route path="/admin/marketplace" element={<ProtectedRoute><SellerAdmin /></ProtectedRoute>} />
 
               {/* Protected User Routes */}
