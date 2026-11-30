@@ -41,8 +41,8 @@ export default function OrderConfirmation() {
       </Helmet>
       <div className="max-w-2xl mx-auto text-center">
         <div className="text-6xl mb-6">✅</div>
-        <h1 className="text-4xl font-bold mb-4">Order Confirmed!</h1>
-        <p className="text-xl text-gray-600 mb-2">Thank you for your purchase</p>
+        <h1 className="text-4xl font-bold mb-4">Order Received</h1>
+        <p className="text-xl text-gray-600 mb-2">Thank you — your order has been placed</p>
         <p className="text-lg text-gray-500 mb-4">Order ID: <span className="font-mono font-bold">{orderId}</span></p>
         {trackingToken && <div className="mb-8 rounded-xl border border-amber-200 bg-amber-50 p-4 text-left"><p className="text-xs font-black uppercase mb-1">Private guest tracking token — save this</p><p className="break-all font-mono text-sm">{trackingToken}</p><p className="mt-2 text-xs text-gray-600">This token protects your order details. Keep it private.</p></div>}
         
@@ -61,7 +61,7 @@ export default function OrderConfirmation() {
               <span className="font-bold">{order?.customerName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-500">Total Paid</span>
+              <span className="text-gray-500">Order Total</span>
               <span className="font-bold text-black">{order?.total?.toLocaleString()} RWF</span>
             </div>
             <div className="flex justify-between">
@@ -71,10 +71,10 @@ export default function OrderConfirmation() {
           </div>
           
           <p className="text-gray-700 mb-4">
-            Your order has been successfully placed! You will receive a confirmation email with tracking details.
+            Your order has been received. Mobile Money payments remain pending until the shop verifies the transaction reference.
           </p>
           <p className="text-gray-700">
-            Our team will process your order shortly. Expected delivery: <b>2-3 business days</b> in Kigali.
+            Order status: <b>{order?.status || 'pending'}</b> · Payment: <b>{order?.paymentStatus || 'pending'}</b>. Our team will process it after payment verification or delivery confirmation.
           </p>
         </div>
 
