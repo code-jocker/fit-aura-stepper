@@ -124,7 +124,7 @@ router.delete('/products/:id', auth, requireSeller, async (req, res) => {
 
 router.get('/orders', auth, requireSeller, async (req, res) => {
   const orders = await Order.find({ 'sellerOrders.shopId': req.sellerShop._id }).sort('-createdAt').limit(200)
-    .select('customerName phone deliveryAddress paymentMethod paymentStatus status createdAt updatedAt sellerOrders items');
+    .select('orderNumber customerName phone deliveryAddress paymentMethod paymentStatus status createdAt updatedAt sellerOrders items');
   res.json(orders.map(order => {
     const doc = order.toObject();
     doc.items = doc.items.filter(item => String(item.shopId) === String(req.sellerShop._id));
@@ -163,6 +163,12 @@ router.put('/orders/:orderId/status', auth, requireSeller, async (req, res) => {
   }
   fulfillment.status = req.body.status;
   fulfillment.updatedAt = new Date();
+  const states = order.sellerOrders.map(group => group.status);
+  if (states.length && states.every(status => status === 'delivered')) order.status = 'delivered';
+  else if (states.length && states.every(status => status === 'cancelled')) order.status = 'cancelled';
+  else if (states.length && states.every(status => ['shipped','delivered','cancelled'].includes(status)) && states.some(status => status === 'shipped' || status === 'delivered')) order.status = 'shipped';
+  else if (states.length && states.every(status => ['confirmed','shipped','delivered','cancelled'].includes(status)) && states.some(status => ['confirmed','shipped','delivered'].includes(status))) order.status = 'confirmed';
+  else order.status = 'pending';
   order.updatedAt = new Date();
   await order.save();
   res.json({ message: 'Shop fulfillment updated', fulfillment });
@@ -176,7 +182,7 @@ router.post('/subscription/report-payment', auth, async (req, res) => {
     if (!plan) return res.status(400).json({ message: 'Choose a valid plan' });
     const reference = String(req.body.reference || '').trim();
     if (reference.length < 5 || reference.length > 120) return res.status(400).json({ message: 'Enter a valid Mobile Money transaction reference' });
-    const subscription = await SellerSubscription.create({ shopId: shop._id, plan: plan.id, status: 'past_due', trialStart: new Date(), trialEnd: new Date(), amountRwf: plan.monthlyRwf, paymentReference: reference, paymentReportedAt: new Date() });
+    const subscription = await SellerSubscription.create({ shopId: shop._id, plan: plan.id, status: 'payment_pending', trialStart: new Date(), trialEnd: new Date(), amountRwf: plan.monthlyRwf, paymentReference: reference, paymentReportedAt: new Date() });
     res.status(201).json({ message: 'Payment reference submitted for admin verification. Your subscription is not active until verified.', subscription });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
@@ -243,7 +249,7 @@ router.put('/admin/:shopId/reject', adminAuth, async (req, res) => {
 });
 
 router.get('/admin/subscriptions/pending', adminAuth, async (req, res) => {
-  const subscriptions = await SellerSubscription.find({ status: 'past_due', paymentReportedAt: { $ne: null }, paymentVerifiedAt: null }).populate('shopId', 'name slug ownerId');
+  const subscriptions = await SellerSubscription.find({ status: 'payment_pending', paymentReportedAt: { $ne: null }, paymentVerifiedAt: null }).populate('shopId', 'name slug ownerId');
   res.json(subscriptions);
 });
 
