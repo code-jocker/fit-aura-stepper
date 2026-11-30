@@ -4,7 +4,7 @@ services:
     name: mbabazi-closet
     env: node
     plan: free
-    buildCommand: npm install && npm install --prefix backend && npm install --prefix frontend --include=dev && NODE_OPTIONS='--max-old-space-size=4096' npm run build --prefix frontend
+    buildCommand: npm install && npm install --prefix backend && npm install --prefix frontend --include=dev && CI=false NODE_OPTIONS='--max-old-space-size=4096' npm run build --prefix frontend
     startCommand: npm start
     envVars:
       - key: NODE_ENV
@@ -20,6 +20,14 @@ services:
       - key: API_BASE_URL
         value: https://mbabazi-closet.onrender.com/api
       - key: GROQ_API_KEY
+        sync: false
+      - key: MTN_MERCHANT_NUMBER
+        sync: false
+      - key: AIRTEL_MERCHANT_NUMBER
+        sync: false
+      - key: MTN_USSD_DIAL
+        sync: false
+      - key: AIRTEL_USSD_DIAL
         sync: false
       - key: PORT
         value: 5000
