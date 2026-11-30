@@ -20,6 +20,7 @@ const orderSchema = new mongoose.Schema({
       ref: 'Product'
     },
     name: String,
+    category: String,
     image: String,
     quantity: Number,
     price: Number,
