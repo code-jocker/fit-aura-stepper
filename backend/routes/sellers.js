@@ -7,6 +7,7 @@ const SellerShop = require('../models/SellerShop');
 const SellerSubscription = require('../models/SellerSubscription');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
+const MarketplaceSettings = require('../models/MarketplaceSettings');
 
 const PLANS = {
   starter: { id: 'starter', name: 'Starter', monthlyRwf: 5000, productLimit: 50, description: 'For growing independent sellers' },
@@ -14,11 +15,10 @@ const PLANS = {
 };
 const slugify = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
 
-router.get('/plans', (req, res) => res.json({
-  trialDays: 30,
-  plans: Object.values(PLANS),
-  note: 'New approved shops receive a 30-day trial. Subscription payment is manually verified until an online billing provider is configured.'
-}));
+router.get('/plans', async (req, res) => {
+  const settings = await MarketplaceSettings.findOne({ key: 'default' }).lean();
+  res.json({ trialDays: 30, plans: Object.values(PLANS), payment: { provider: settings?.sellerSubscriptionProvider || 'Both', merchantNumber: settings?.sellerSubscriptionMerchant || '', instructions: settings?.sellerSubscriptionInstructions || 'Contact marketplace support for the subscription payment account.' }, note: 'New approved shops receive a 30-day trial. Subscription payment is manually verified until an online billing provider is configured.' });
+});
 
 router.post('/apply', auth, async (req, res) => {
   try {
@@ -220,6 +220,25 @@ router.put('/admin/products/:productId/reject', adminAuth, async (req, res) => {
   const product = await Product.findOneAndUpdate({ _id: req.params.productId, shopId: { $ne: null } }, { marketplaceReviewStatus: 'rejected', isPublished: false, status: 'draft' }, { new: true });
   if (!product) return res.status(404).json({ message: 'Marketplace product not found' });
   res.json({ message: 'Product rejected', product });
+});
+
+router.get('/admin/settings', adminAuth, async (req, res) => {
+  let settings = await MarketplaceSettings.findOne({ key: 'default' });
+  if (!settings) settings = await MarketplaceSettings.create({ key: 'default' });
+  res.json(settings);
+});
+
+router.put('/admin/settings', adminAuth, async (req, res) => {
+  try {
+    const provider = ['MTN MoMo','Airtel Money','Both'].includes(req.body.sellerSubscriptionProvider) ? req.body.sellerSubscriptionProvider : 'Both';
+    const merchant = String(req.body.sellerSubscriptionMerchant || '').trim().slice(0, 100);
+    const instructions = String(req.body.sellerSubscriptionInstructions || '').trim().slice(0, 1000);
+    const settings = await MarketplaceSettings.findOneAndUpdate({ key: 'default' }, {
+      key: 'default', sellerSubscriptionProvider: provider, sellerSubscriptionMerchant: merchant,
+      sellerSubscriptionInstructions: instructions || 'Contact marketplace support for subscription payment details.', updatedAt: new Date()
+    }, { new: true, upsert: true, runValidators: true });
+    res.json({ message: 'Marketplace subscription payment settings saved', settings });
+  } catch (error) { res.status(400).json({ message: error.message }); }
 });
 
 router.get('/admin/applications', adminAuth, async (req, res) => {
