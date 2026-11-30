@@ -52,7 +52,7 @@ router.get('/public/:slug', async (req, res) => {
   try {
     const shop = await SellerShop.findOne({ slug: req.params.slug, status: 'approved' }).select('name slug description logo banner createdAt');
     if (!shop) return res.status(404).json({ message: 'Shop not found' });
-    const products = await Product.find({ shopId: shop._id, isPublished: true, status: 'published' }).sort('-createdAt').limit(100);
+    const products = await Product.find({ shopId: shop._id, isPublished: true, status: 'published', marketplaceReviewStatus: 'approved' }).sort('-createdAt').limit(100);
     res.json({ shop, products });
   } catch (error) { res.status(500).json({ message: error.message }); }
 });
