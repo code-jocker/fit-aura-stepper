@@ -249,9 +249,12 @@ router.put('/admin/settings', adminAuth, async (req, res) => {
     const merchant = String(req.body.sellerSubscriptionMerchant || '').trim().slice(0, 100);
     const instructions = String(req.body.sellerSubscriptionInstructions || '').trim().slice(0, 1000);
     const commissionPercent = Math.max(0, Math.min(50, Number(req.body.commissionPercent ?? 10) || 0));
+    const deliveryFeeRwf = Math.max(0, Math.min(1000000, Number(req.body.deliveryFeeRwf ?? 5000) || 0));
+    const freeDeliveryThresholdRwf = Math.max(0, Math.min(10000000, Number(req.body.freeDeliveryThresholdRwf ?? 50000) || 0));
+    const freeDeliveryAreas = Array.isArray(req.body.freeDeliveryAreas) ? req.body.freeDeliveryAreas.map(area=>String(area).trim()).filter(Boolean).slice(0,20) : ['Kigali'];
     const settings = await MarketplaceSettings.findOneAndUpdate({ key: 'default' }, {
       key: 'default', sellerSubscriptionProvider: provider, sellerSubscriptionMerchant: merchant, commissionPercent,
-      sellerSubscriptionInstructions: instructions || 'Contact marketplace support for subscription payment details.', updatedAt: new Date()
+      sellerSubscriptionInstructions: instructions || 'Contact marketplace support for subscription payment details.', deliveryFeeRwf, freeDeliveryThresholdRwf, freeDeliveryAreas, updatedAt: new Date()
     }, { new: true, upsert: true, runValidators: true });
     res.json({ message: 'Marketplace subscription payment settings saved', settings });
   } catch (error) { res.status(400).json({ message: error.message }); }
