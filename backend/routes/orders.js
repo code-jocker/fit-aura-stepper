@@ -88,6 +88,7 @@ router.post('/', optionalAuth, async (req, res) => {
       });
     }
     const responseOrder = order.toObject();
+    delete responseOrder.trackingTokenHash;
     if (guestTrackingToken) responseOrder.trackingToken = guestTrackingToken;
     return res.status(201).json(responseOrder);
   } catch (error) {
