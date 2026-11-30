@@ -8,97 +8,86 @@ const User = require('../models/User');
     // Create order
 router.post('/', optionalAuth, async (req, res) => {
   try {
-    console.log('📦 Creating new order:', req.body);
-    const { items, deliveryAddress, phone, paymentMethod, notes, customerName, email, paymentStatus, transactionId, location, discount, couponCode } = req.body;
-    
-    if (!items || !items.length) {
-      return res.status(400).json({ message: 'Cart is empty' });
+    const { items, deliveryAddress, phone, paymentMethod, notes, customerName, email, location, couponCode } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return res.status(400).json({ message: 'Cart must contain between 1 and 50 items' });
     }
-
-    // Calculate totals and format items
+    if (!customerName || !email || !phone || !deliveryAddress || !paymentMethod) {
+      return res.status(400).json({ message: 'Customer and delivery details are required' });
+    }
+    if (!['momo', 'airtel', 'cash'].includes(paymentMethod)) {
+      return res.status(400).json({ message: 'Unsupported payment method. Choose MTN MoMo, Airtel Money, or cash on delivery.' });
+    }
+    const Product = require('../models/Product');
+    const formattedItems = [];
     let subtotal = 0;
-    const formattedItems = items.map(item => {
-      const price = Number(item.price);
+    for (const item of items) {
+      const productId = String(item.productId || '');
       const quantity = Number(item.quantity);
+      if (!/^[a-f\\d]{24}$/i.test(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+        return res.status(400).json({ message: 'Invalid product or quantity' });
+      }
+      const product = await Product.findOne({ _id: productId, isPublished: true, status: 'published' });
+      if (!product) return res.status(400).json({ message: 'A product in your cart is unavailable' });
+      const size = String(item.size || 'N/A');
+      const color = String(item.color || 'N/A');
+      let variant = null;
+      if (Array.isArray(product.variants) && product.variants.length) {
+        variant = product.variants.find(v => String(v.size || 'N/A') === size && String(v.color || 'N/A') === color);
+        if (!variant) return res.status(400).json({ message: product.name + ' is not available in the selected size/color' });
+        if (Number(variant.stock) < quantity) return res.status(409).json({ message: 'Insufficient stock for ' + product.name + ' (' + size + ')' });
+      } else if (Number(product.stock || 0) < quantity) {
+        return res.status(409).json({ message: 'Insufficient stock for ' + product.name });
+      }
+      const price = Number(variant && variant.price > 0 ? variant.price : (product.salePrice > 0 && product.salePrice < product.price ? product.salePrice : product.price));
+      if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Invalid catalog price' });
       subtotal += price * quantity;
-      
-      return {
-        productId: item.productId,
-        name: item.name,
-        image: item.image || (item.images && item.images[0]),
-        quantity: quantity,
-        price: price,
-        size: item.size || 'N/A',
-        color: item.color || 'N/A'
-      };
-    });
-    
-    // Check if Kigali for free delivery
-    const isFreeDelivery = deliveryAddress?.toLowerCase().includes('kigali');
-    const deliveryFee = isFreeDelivery ? 0 : 5000;
-    
-    // Apply discount if any
-    const finalDiscount = Number(discount) || 0;
-    const total = Math.max(0, subtotal + deliveryFee - finalDiscount);
-    
-    const orderData = {
-      customerName,
-      email,
+      formattedItems.push({
+        productId: product._id,
+        name: product.name,
+        image: product.images && product.images[0],
+        quantity,
+        price,
+        size,
+        color
+      });
+    }
+    const address = String(deliveryAddress);
+    const deliveryFee = /kigali/i.test(address) ? 0 : 5000;
+    // Coupon discounts must be calculated and checked server-side. Until a coupon
+    // is validated here, never accept a discount amount supplied by the browser.
+    const discount = 0;
+    const total = subtotal + deliveryFee;
+    const order = new Order({
+      userId: req.user ? req.user.id : undefined,
+      customerName: String(customerName).trim(),
+      email: String(email).trim().toLowerCase(),
       items: formattedItems,
       subtotal,
       deliveryFee,
-      discount: finalDiscount,
-      couponCode,
+      discount,
+      couponCode: couponCode ? String(couponCode).trim().toUpperCase() : undefined,
       total,
-      deliveryAddress,
-      phone,
+      deliveryAddress: address,
+      phone: String(phone).trim(),
       paymentMethod,
-      paymentStatus: paymentStatus || 'pending',
-      transactionId,
-      location,
-      notes,
+      paymentStatus: 'pending',
+      location: location && Number.isFinite(Number(location.lat)) && Number.isFinite(Number(location.lng))
+        ? { lat: Number(location.lat), lng: Number(location.lng) } : undefined,
+      notes: notes ? String(notes).slice(0, 1000) : undefined,
       status: 'pending'
-    };
-
-    if (req.user) {
-      orderData.userId = req.user.id;
-    }
-    
-    const order = new Order(orderData);
+    });
     await order.save();
-    console.log('✅ Order saved:', order._id);
-    
-    // Increment coupon usage count if applied
-    if (couponCode) {
-      try {
-        const Promotion = require('../models/Promotion');
-        await Promotion.findOneAndUpdate(
-          { code: couponCode.toUpperCase() },
-          { $inc: { usageCount: 1 } }
-        );
-      } catch (promoErr) {
-        console.error('Error incrementing coupon usage:', promoErr);
-      }
-    }
-    
-    // Clear cart if user is logged in
+    // Only clear the authenticated user's cart after the order is safely saved.
     if (req.user) {
-      try {
-        const user = await User.findById(req.user.id);
-        if (user) {
-          user.cart = [];
-          await user.save();
-        }
-      } catch (userErr) {
-        console.error('Error clearing user cart:', userErr);
-        // Don't fail the order if cart clearing fails
-      }
+      await User.findByIdAndUpdate(req.user.id, { $set: { cart: [] } }).catch(err => {
+        console.error('Could not clear customer cart after order creation:', err.message);
+      });
     }
-    
-    res.status(201).json(order);
+    return res.status(201).json(order);
   } catch (error) {
-    console.error('❌ Order creation error:', error);
-    res.status(500).json({ message: error.message });
+    console.error('Order creation failed:', error.message);
+    return res.status(500).json({ message: 'Could not create order. Please try again.' });
   }
 });
 
