@@ -162,6 +162,7 @@ export default function ProductDetail() {
   const discount = product.salePrice
     ? Math.round(((product.price - product.salePrice) / product.price) * 100)
     : 0;
+  const availableStock = product.variants?.length ? product.variants.reduce((sum, variant) => sum + Math.max(0, Number(variant.stock) || 0), 0) : Math.max(0, Number(product.stock) || 0);
 
   return (
     <div className="min-h-screen bg-white">
@@ -253,7 +254,7 @@ export default function ProductDetail() {
                   <span className="text-purple-600 text-[10px] font-black uppercase tracking-[0.2em]">
                     🔜 Coming Soon {product.publishDate && `(${new Date(product.publishDate).toLocaleDateString()})`}
                   </span>
-                ) : product.stock > 0 ? (
+                ) : availableStock > 0 ? (
                   <span className="text-green-600 text-[10px] font-black uppercase tracking-[0.2em]">In Stock</span>
                 ) : (
                   <span className="text-red-600 text-[10px] font-black uppercase tracking-[0.2em]">Sold Out</span>
@@ -331,10 +332,10 @@ export default function ProductDetail() {
             <div className="flex flex-col sm:flex-row gap-4 mb-12">
               <button
                 onClick={() => setShowQuickAdd(true)}
-                disabled={product.stock === 0 || !product.isPublished}
+                disabled={availableStock === 0 || !product.isPublished}
                 className="flex-grow bg-amber-500 text-black h-14 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-black hover:text-white transition-all shadow-xl shadow-amber-500/20 active:scale-95 disabled:opacity-50 disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none"
               >
-                {!product.isPublished ? '🔜 Coming Soon' : product.stock > 0 ? '⚡ Add to Collection' : 'Sold Out'}
+                {!product.isPublished ? '🔜 Coming Soon' : availableStock > 0 ? '⚡ Add to Collection' : 'Sold Out'}
               </button>
               <button className="w-14 h-14 border-2 border-gray-100 rounded-2xl flex items-center justify-center hover:border-red-500 group transition-all">
                 <span className="text-xl group-hover:scale-125 transition-transform">♡</span>
